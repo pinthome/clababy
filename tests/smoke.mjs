@@ -1,10 +1,15 @@
 // スモークテスト: ソースHTML構造・制度データ・計算ロジック・CSP整合・ビルド生成物を検証
-import { readFileSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 
 const html = readFileSync(new URL('../app/index.html', import.meta.url), 'utf8');
 const built = readFileSync(new URL('../public/index.html', import.meta.url), 'utf8');
+const builtJsPath = new URL('../public/app.js', import.meta.url);
+const builtJs = existsSync(builtJsPath) ? readFileSync(builtJsPath, 'utf8') : '';
+const builtCssPath = new URL('../public/app.css', import.meta.url);
+const builtAnalyticsPath = new URL('../public/analytics.js', import.meta.url);
 const headers = readFileSync(new URL('../public/_headers', import.meta.url), 'utf8');
 const prefs = JSON.parse(readFileSync(new URL('../src/prefs.json', import.meta.url), 'utf8'));
+const { serializeJsonLd, validatePrefs } = await import('../scripts/build-pages.mjs');
 let failed = 0;
 const assert = (cond, msg) => {
   if (cond) { console.log('ok:', msg); }
@@ -29,6 +34,29 @@ assert(html.includes('</body>') && html.includes('</html>'), 'body/htmlが閉じ
     assert(bad.length === 0, `${pref}: 全自治体に必須フィールドがある${bad.length ? '（欠落: ' + bad.map(d => d.name).join(',') + '）' : ''}`);
   }
   const all = Object.values(prefs).flatMap(c => c.munis);
+
+  // ビルドと同じスキーマ検証を全件に適用し、型・数値・URLの退行を防ぐ
+  try {
+    const result = validatePrefs(prefs);
+    const expectedReferences = all.reduce((count, municipality) => count + (municipality.refs?.length || 0), 0);
+    assert(result.prefectures === 4 && result.municipalities === all.length && result.references === expectedReferences,
+      `prefs全件がスキーマ検証を通過（${result.municipalities}自治体・${result.references}参考URL）`);
+  } catch (error) {
+    assert(false, `prefs全件がスキーマ検証を通過（${error.message}）`);
+  }
+
+  const invalidNumber = structuredClone(prefs);
+  invalidNumber['東京都'].munis[0].hoiku = '0';
+  let invalidNumberMessage = '';
+  try { validatePrefs(invalidNumber); } catch (error) { invalidNumberMessage = error.message; }
+  assert(invalidNumberMessage.includes('prefs.東京都.munis[0].hoiku'), '不正な数値型をデータ上のパスつきで拒否する');
+
+  const invalidUrl = structuredClone(prefs);
+  const muniWithRef = Object.values(invalidUrl).flatMap(c => c.munis).find(d => d.refs?.length);
+  muniWithRef.refs[0].url = 'javascript:alert(1)';
+  let invalidUrlMessage = '';
+  try { validatePrefs(invalidUrl); } catch (error) { invalidUrlMessage = error.message; }
+  assert(invalidUrlMessage.includes('.refs[0].url') && invalidUrlMessage.includes('HTTPS URL'), '参考URLの非HTTPSスキームを拒否する');
 
   // よみがな（かな検索用）が全自治体でひらがな設定済み
   const badYomi = all.filter(d => !/^[ぁ-ゖー]+$/.test(d.yomi || ''));
@@ -77,13 +105,21 @@ assert(html.includes('report_form'), '報告フォームクリックのGA計測�
   assert(setagayaPage.includes('世田谷区の子育て支援制度まとめ'), '世田谷区ページにタイトルがある');
   assert(setagayaPage.includes('<link rel="canonical" href="https://clababy.com/setagaya-ku/">'), '世田谷区ページにcanonicalがある');
   assert(setagayaPage.includes('バースデーサポート'), '世田谷区ページに独自給付がある');
+  const hostileLd = serializeJsonLd({ name: '</script><img src=x onerror=alert(1)>', text: '&\u2028\u2029' });
+  assert(!hostileLd.includes('<') && !hostileLd.includes('>') && !hostileLd.includes('&') && !hostileLd.includes('\u2028') && !hostileLd.includes('\u2029'),
+    'JSON-LDがscript終了タグとHTML制御文字を安全にエスケープする');
   const sitemap = readFileSync(new URL('../public/sitemap.xml', import.meta.url), 'utf8');
   assert((sitemap.match(/<loc>/g) || []).length === 213, `sitemapにトップ＋212ページのURLがある（実際: ${(sitemap.match(/<loc>/g) || []).length}）`);
   assert(sitemap.includes('https://clababy.com/setagaya-ku/'), 'sitemapに世田谷区ページがある');
   assert(built.includes('href="/setagaya-ku/"'), 'トップページのフッターに自治体ページへのリンクが注入されている');
 }
 assert(!/^const PREFS = \{/m.test(html), 'ソースにPREFSデータが埋め込まれていない');
-assert(!/script-src/.test(headers), 'CSPにscript-srcがない（本番事故防止・README運用メモ参照）');
+const csp = headers.match(/^\s*Content-Security-Policy:\s*([^\r\n]+)/mi)?.[1] || '';
+assert(csp.split(';').some(directive => directive.trim().startsWith('script-src ')), 'CSPにscript-srcディレクティブがある');
+assert(/(?:^|;)\s*default-src 'none'(?:;|$)/.test(csp), "CSPの既定値がdefault-src 'none'");
+assert(/(?:^|;)\s*script-src-attr 'none'(?:;|$)/.test(csp), "CSPでインラインイベント属性を禁止している");
+const scriptSrc = csp.split(';').find(directive => directive.trim().startsWith('script-src ')) || '';
+assert(!scriptSrc.includes("'unsafe-inline'") && !scriptSrc.includes("'unsafe-eval'"), 'CSPのscript-srcがunsafe-inline/unsafe-evalを許可しない');
 assert(/object-src 'none'/.test(headers), "CSPにobject-src 'none'がある");
 assert(/Permissions-Policy:/.test(headers), 'Permissions-Policyヘッダーがある');
 {
@@ -99,9 +135,13 @@ assert(html.includes('G-191KRRCF6H'), 'GA4の測定IDが埋め込まれている
 assert(/googletagmanager\.com\/gtag\/js/.test(html), 'gtag.jsを読み込んでいる');
 assert(/hostname === 'localhost'/.test(html), 'localhostでは計測しない条件がある');
 assert(/img-src[^;]*google-analytics\.com/.test(headers), 'CSPのimg-srcでGAのビーコンを許可している');
+assert(/connect-src[^;]*\*\.analytics\.google\.com/.test(headers) && /connect-src[^;]*\*\.googletagmanager\.com/.test(headers), 'CSPのconnect-srcでGA4の送信先（analytics.google.com・googletagmanager.com）を許可している');
+assert(/img-src[^;]*\*\.googletagmanager\.com/.test(headers), 'CSPのimg-srcでgoogletagmanager.comを許可している');
 assert(html.includes('Google アナリティクス'), 'プライバシーポリシーにGoogle アナリティクスの記載がある');
 assert(html.includes('tools.google.com/dlpage/gaoptout'), 'オプトアウト手段を案内している');
 assert(/function track\(name, params\)/.test(html), 'gtag未読込でも落ちないtrackヘルパーがある');
+assert(html.includes("page_location: location.origin + location.pathname"), 'GA4へ共有fragment・queryを送信しない');
+assert(!html.includes('muni_name:') && !html.includes('item_id:'), 'GA4イベントへ自治体名を送信しない');
 for (const ev of ['select_muni', 'open_compare', 'share', 'view_detail', 'click_official', 'click_cta', 'browse_all', 'onb_complete']) {
   assert(html.includes(`track('${ev}'`), `イベント ${ev} を計測している`);
 }
@@ -110,7 +150,14 @@ assert(!/\son[a-z]+\s*=\s*["']/i.test(html.replace(/<script type="module">[\s\S]
 // ---- ビルド生成物（public/index.html） ----
 assert(built.startsWith('<!DOCTYPE html>'), 'ビルド生成物にDOCTYPEがある');
 assert(built.includes('All rights reserved'), 'ビルド生成物に著作権バナーがある');
-assert(built.includes('/api/prefs'), 'ビルド生成物がAPIからデータ取得する');
+assert(existsSync(builtJsPath) && existsSync(builtCssPath) && existsSync(builtAnalyticsPath), '配信用JS/CSSが外部ファイルとして生成される');
+assert(built.includes('src="/app.js"') && built.includes('src="/analytics.js"') && built.includes('href="/app.css"'), 'ビルドHTMLが外部JS/CSSを参照する');
+const executableInlineScripts = [...built.matchAll(/<script(?:\s+([^>]*))?>([\s\S]*?)<\/script>/gi)]
+  .filter(([, attrs]) => !/\btype=["']application\/ld\+json["']/i.test(attrs || ''))
+  .filter(([, attrs, body]) => !/\bsrc=["'][^"']+["']/i.test(attrs || '') || body.trim());
+assert(executableInlineScripts.length === 0, 'ビルドHTMLに実行可能なインラインscriptがない');
+assert(!/<style(?:\s|>)/i.test(built), 'ビルドHTMLにインラインstyle要素がない');
+assert(built.includes('/api/prefs') || builtJs.includes('/api/prefs'), 'ビルド生成物がAPIからデータ取得する');
 assert(!/const PREFS = \{"東京都"/.test(built), 'ビルド生成物にPREFSデータが埋め込まれていない');
 assert(!built.includes('function calcStages'), 'ビルド生成物の識別子がマングルされている');
 
@@ -142,6 +189,8 @@ for (const [label, doc] of [['ソース', html], ['ビルド', built]]) {
 // ---- 比較の上限と並び替え ----
 assert(/const MAX_CMP = 6;/.test(html), '比較上限が6（MAX_CMP定数）');
 assert(!/compare\.length >= 3\b/.test(html), '比較上限のハードコード3が残っていない');
+assert(html.includes("u.hash = p.toString()") && !/searchParams\.set\(['\"]c['\"]/.test(html), '共有条件をqueryではなくfragmentに格納する');
+assert(!/function syncUrl\(/.test(html), '通常操作で入力条件をURLへ同期しない');
 assert(html.includes('data-mv='), '選択チップに並び替えボタンがある');
 
 // ---- 多子世帯の入力上限: 第5子以降も入力できること ----

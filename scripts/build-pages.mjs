@@ -3,11 +3,200 @@
 // データは src/prefs.json のみ。生成物は素のHTMLで、/api/prefs には依存しない。
 // scripts/build.mjs（本体ビルド）の後に実行すること（npm run build が順に実行する）。
 import { readFileSync, writeFileSync, mkdirSync } from 'node:fs';
+import { pathToFileURL } from 'node:url';
 
 const TRIAL = null; // ['世田谷区'] のように絞ると試作モード
 
 const PREFS = JSON.parse(readFileSync(new URL('../src/prefs.json', import.meta.url), 'utf8'));
 const ORIGIN = 'https://clababy.com';
+
+const isObject = value => value !== null && typeof value === 'object' && !Array.isArray(value);
+
+/**
+ * prefs.json の構造と、HTMLへ出力する値の型をビルド前に検証する。
+ * エラーはデータ上のパスを含めてまとめて報告する。
+ */
+export function validatePrefs(prefs) {
+  const errors = [];
+  const fail = (path, message) => errors.push(`${path}: ${message}`);
+  const string = (value, path, { empty = false } = {}) => {
+    if (typeof value !== 'string' || (!empty && value.trim() === '')) fail(path, `空でない文字列が必要です（実際: ${value === null ? 'null' : typeof value}）`);
+  };
+  const boolean = (value, path) => {
+    if (typeof value !== 'boolean') fail(path, `booleanが必要です（実際: ${value === null ? 'null' : typeof value}）`);
+  };
+  const number = (value, path, { nullable = false, integer = false } = {}) => {
+    if (nullable && value === null) return;
+    if (typeof value !== 'number' || !Number.isFinite(value) || (integer && !Number.isInteger(value)) || value < 0) {
+      fail(path, `0以上の有限な${integer ? '整数' : '数値'}${nullable ? 'またはnull' : ''}が必要です（実際: ${String(value)}）`);
+    }
+  };
+  const array = (value, path) => {
+    if (!Array.isArray(value)) {
+      fail(path, `配列が必要です（実際: ${value === null ? 'null' : typeof value}）`);
+      return false;
+    }
+    return true;
+  };
+  const httpsUrl = (value, path) => {
+    string(value, path);
+    if (typeof value !== 'string' || value.trim() === '') return;
+    try {
+      const parsed = new URL(value);
+      if (parsed.protocol !== 'https:' || !parsed.hostname || parsed.username || parsed.password) {
+        fail(path, '認証情報を含まないHTTPS URLが必要です');
+      }
+    } catch {
+      fail(path, '有効なHTTPS URLが必要です');
+    }
+  };
+  const optionalString = (object, key, path, { nullable = false } = {}) => {
+    if (!Object.hasOwn(object, key)) return;
+    if (nullable && object[key] === null) return;
+    string(object[key], `${path}.${key}`, { empty: true });
+  };
+
+  if (!isObject(prefs)) {
+    throw new Error('prefs.json の検証に失敗しました:\nprefs: オブジェクトが必要です');
+  }
+
+  let municipalityCount = 0;
+  let referenceCount = 0;
+  for (const [prefecture, config] of Object.entries(prefs)) {
+    const prefPath = `prefs.${prefecture}`;
+    string(prefecture, 'prefsの都県名');
+    if (!isObject(config)) {
+      fail(prefPath, 'オブジェクトが必要です');
+      continue;
+    }
+    string(config.prefServices, `${prefPath}.prefServices`, { empty: true });
+    boolean(config.hasAreas, `${prefPath}.hasAreas`);
+    boolean(config.hasMenu, `${prefPath}.hasMenu`);
+    if (!isObject(config.asof)) fail(`${prefPath}.asof`, 'オブジェクトが必要です');
+    else {
+      string(config.asof.hoiku, `${prefPath}.asof.hoiku`);
+      string(config.asof.gakudo, `${prefPath}.asof.gakudo`);
+    }
+    if (Object.hasOwn(config, 'areas') && array(config.areas, `${prefPath}.areas`)) {
+      config.areas.forEach((value, index) => string(value, `${prefPath}.areas[${index}]`));
+    }
+    optionalString(config, 'gakudoNullLabel', prefPath);
+    if (array(config.prefItems, `${prefPath}.prefItems`)) {
+      config.prefItems.forEach((item, index) => {
+        const itemPath = `${prefPath}.prefItems[${index}]`;
+        if (!array(item, itemPath)) return;
+        if (item.length !== 2) fail(itemPath, '要素数2の配列が必要です');
+        string(item[0], `${itemPath}[0]`);
+        if (item[1] !== null) string(item[1], `${itemPath}[1]`);
+      });
+    }
+    if (!array(config.munis, `${prefPath}.munis`)) continue;
+
+    config.munis.forEach((municipality, index) => {
+      municipalityCount++;
+      const path = `${prefPath}.munis[${index}]`;
+      if (!isObject(municipality)) {
+        fail(path, 'オブジェクトが必要です');
+        return;
+      }
+      string(municipality.name, `${path}.name`);
+      string(municipality.yomi, `${path}.yomi`);
+      if (typeof municipality.yomi === 'string' && !/^[ぁ-ゖー]+$/.test(municipality.yomi)) fail(`${path}.yomi`, 'ひらがなのみ使用できます');
+      string(municipality.area, `${path}.area`, { empty: true });
+      string(municipality.iryo, `${path}.iryo`);
+      string(municipality.iryoChip, `${path}.iryoChip`);
+      string(municipality.kyushoku, `${path}.kyushoku`);
+      string(municipality.kyushokuChip, `${path}.kyushokuChip`);
+      string(municipality.sonota, `${path}.sonota`, { empty: true });
+      string(municipality.chuKyushoku, `${path}.chuKyushoku`);
+      string(municipality.hoikuMusho, `${path}.hoikuMusho`);
+      if (Object.hasOwn(municipality, 'chuKyushokuG1') && typeof municipality.chuKyushokuG1 !== 'boolean') fail(`${path}.chuKyushokuG1`, '真偽値が必要です');
+      number(municipality.hoiku, `${path}.hoiku`, { integer: true });
+      number(municipality.gakudo, `${path}.gakudo`, { nullable: true, integer: true });
+      number(municipality.ninshoMax, `${path}.ninshoMax`, { nullable: true, integer: true });
+      httpsUrl(municipality.url, `${path}.url`);
+
+      for (const key of ['bs', 'keizai', 'ninsho', 'yochien']) optionalString(municipality, key, path, { nullable: key === 'ninsho' });
+      for (const key of ['bsImpl', 'iryoPlus', 'gakudoNone']) {
+        if (Object.hasOwn(municipality, key)) boolean(municipality[key], `${path}.${key}`);
+      }
+      for (const key of ['extraCount', 'maru']) {
+        if (Object.hasOwn(municipality, key)) number(municipality[key], `${path}.${key}`, { integer: true });
+      }
+      if (Object.hasOwn(municipality, 'checked')) {
+        string(municipality.checked, `${path}.checked`);
+        if (typeof municipality.checked === 'string' && !/^\d{4}-\d{2}(?:-\d{2})?$/.test(municipality.checked)) {
+          fail(`${path}.checked`, 'YYYY-MMまたはYYYY-MM-DD形式が必要です');
+        }
+      }
+
+      if (array(municipality.tags, `${path}.tags`)) {
+        municipality.tags.forEach((value, itemIndex) => string(value, `${path}.tags[${itemIndex}]`));
+      }
+      if (Object.hasOwn(municipality, 'marubatsu') && array(municipality.marubatsu, `${path}.marubatsu`)) {
+        municipality.marubatsu.forEach((value, itemIndex) => string(value, `${path}.marubatsu[${itemIndex}]`));
+      }
+      for (const key of ['birth', 'bday']) {
+        if (!array(municipality[key], `${path}.${key}`)) continue;
+        municipality[key].forEach((benefit, benefitIndex) => {
+          const benefitPath = `${path}.${key}[${benefitIndex}]`;
+          if (!isObject(benefit)) {
+            fail(benefitPath, 'オブジェクトが必要です');
+            return;
+          }
+          string(benefit.label, `${benefitPath}.label`);
+          if (key === 'bday') number(benefit.age, `${benefitPath}.age`);
+          if (array(benefit.amounts, `${benefitPath}.amounts`)) {
+            if (benefit.amounts.length !== 3) fail(`${benefitPath}.amounts`, '第1子・第2子・第3子以降の3要素が必要です');
+            benefit.amounts.forEach((amount, amountIndex) => number(amount, `${benefitPath}.amounts[${amountIndex}]`, { integer: true }));
+          }
+        });
+      }
+      if (Object.hasOwn(municipality, 'tsuki') && array(municipality.tsuki, `${path}.tsuki`)) {
+        municipality.tsuki.forEach((benefit, benefitIndex) => {
+          const benefitPath = `${path}.tsuki[${benefitIndex}]`;
+          if (!isObject(benefit)) {
+            fail(benefitPath, 'オブジェクトが必要です');
+            return;
+          }
+          string(benefit.label, `${benefitPath}.label`);
+          number(benefit.from, `${benefitPath}.from`);
+          number(benefit.to, `${benefitPath}.to`);
+          number(benefit.monthly, `${benefitPath}.monthly`, { integer: true });
+          if (Object.hasOwn(benefit, 'homeOnly') && typeof benefit.homeOnly !== 'boolean') fail(`${benefitPath}.homeOnly`, '真偽値が必要です');
+          if (Number.isFinite(benefit.from) && Number.isFinite(benefit.to) && benefit.from >= benefit.to) {
+            fail(benefitPath, 'fromはtoより小さい必要があります');
+          }
+        });
+      }
+      if (Object.hasOwn(municipality, 'refs') && array(municipality.refs, `${path}.refs`)) {
+        municipality.refs.forEach((reference, referenceIndex) => {
+          referenceCount++;
+          const referencePath = `${path}.refs[${referenceIndex}]`;
+          if (!isObject(reference)) {
+            fail(referencePath, 'オブジェクトが必要です');
+            return;
+          }
+          string(reference.label, `${referencePath}.label`);
+          httpsUrl(reference.url, `${referencePath}.url`);
+        });
+      }
+    });
+  }
+
+  if (errors.length) {
+    throw new Error(`prefs.json の検証に失敗しました（${errors.length}件）:\n- ${errors.join('\n- ')}`);
+  }
+  return { prefectures: Object.keys(prefs).length, municipalities: municipalityCount, references: referenceCount };
+}
+
+// script要素内でHTMLパーサーに解釈される文字をUnicodeエスケープする。
+export const serializeJsonLd = value => JSON.stringify(value)
+  .replace(/</g, '\\u003c')
+  .replace(/>/g, '\\u003e')
+  .replace(/&/g, '\\u0026')
+  .replace(/\u2028/g, '\\u2028')
+  .replace(/\u2029/g, '\\u2029');
 
 // ---- よみがな（ひらがな）→ ヘボン式ローマ字（スラッグ用の簡易版） ----
 const DIGRAPH = {
@@ -168,7 +357,7 @@ function renderPage(m, pref, prefItems, slug) {
   const refLinks = (m.refs || []).map(r => `<li><a href="${esc(r.url)}" target="_blank" rel="noopener">${esc(r.label)}</a></li>`).join('');
   const prefList = (prefItems || []).map(i => `<li>${mny(esc(i[0]))}</li>`).join('');
 
-  const ld = JSON.stringify({
+  const ld = serializeJsonLd({
     '@context': 'https://schema.org',
     '@graph': [
       { '@type': 'BreadcrumbList', itemListElement: [
@@ -262,6 +451,8 @@ ${section('出典・公式情報', `<ul><li><a href="${esc(m.url)}" target="_bla
 }
 
 // ---- 生成 ----
+export function buildPages(prefs = PREFS) {
+validatePrefs(prefs);
 let count = 0;
 const slugs = new Map();
 const sitemapEntries = [`  <url>
@@ -270,7 +461,7 @@ const sitemapEntries = [`  <url>
     <priority>1.0</priority>
   </url>`];
 const linkGroups = [];
-for (const [pref, conf] of Object.entries(PREFS)) {
+for (const [pref, conf] of Object.entries(prefs)) {
   const links = [];
   for (const m of conf.munis) {
     const slug = slugOf(m);
@@ -304,3 +495,6 @@ if (!marker.test(indexHtml)) throw new Error('public/index.html に <div id="mun
 writeFileSync(indexPath, indexHtml.replace(marker, `<div id="muniLinks">${linkGroups.join('')}</div>`));
 
 console.log(`pages: ${count} generated, slugs: ${slugs.size} unique, sitemap: ${sitemapEntries.length} URLs, links injected`);
+}
+
+if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) buildPages();

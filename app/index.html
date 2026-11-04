@@ -343,13 +343,13 @@ table.cmp .dprice{max-width:none; width:100%}
 .cmpbar button{flex:none; border:0; border-radius:var(--r-pill); padding:10px 18px; font:inherit; font-size:13px; font-weight:700; cursor:pointer; background:var(--accent-pop); color:#14264E}
 #cmpClear{background:transparent!important; color:var(--ground); border:1px solid rgba(255,255,255,.4)}
 @media (min-width:520px){.cmpbar{left:50%; right:auto; transform:translateX(-50%); max-width:520px; min-width:340px}}
-.overlay{position:fixed; inset:0; background:rgba(10,20,30,.55); z-index:40; display:none; padding:10px}
-.overlay.show{display:flex}
-.modal{background:var(--surface); color:var(--ink); border-radius:24px; margin:auto; max-width:1000px; width:100%; max-height:92vh; display:flex; flex-direction:column}
-.modal-head{display:flex; align-items:center; padding:14px 18px; border-bottom:1px solid var(--line)}
-.modal-head h2{font-size:14px; margin:0; font-weight:700; font-family:var(--font-round)}
-.modal-head button{margin-left:auto; border:0; background:#F1F6FB; color:var(--muted); border-radius:var(--r-pill); padding:6px 16px; font:inherit; font-size:12px; cursor:pointer}
-.modal-body{overflow:auto; padding:0 16px 16px}
+.cb-ov{position:fixed; inset:0; background:rgba(10,20,30,.55); z-index:40; display:none; padding:10px}
+.cb-ov.show{display:flex}
+.cb-dlg{background:var(--surface); color:var(--ink); border-radius:24px; margin:auto; max-width:1000px; width:100%; max-height:92vh; display:flex; flex-direction:column}
+.cb-dlg-head{display:flex; align-items:center; padding:14px 18px; border-bottom:1px solid var(--line)}
+.cb-dlg-head h2{font-size:14px; margin:0; font-weight:700; font-family:var(--font-round)}
+.cb-dlg-head button{margin-left:auto; border:0; background:#F1F6FB; color:var(--muted); border-radius:var(--r-pill); padding:6px 16px; font:inherit; font-size:12px; cursor:pointer}
+.cb-dlg-body{overflow:auto; padding:0 16px 16px}
 table.cmp{border-collapse:separate; border-spacing:0; width:100%; margin-top:10px; font-size:12.5px}
 table.cmp th, table.cmp td{border-bottom:1px solid var(--line); padding:12px 12px; vertical-align:top; text-align:left; white-space:pre-line; min-width:138px; line-height:1.65}
 table.cmp td + td, table.cmp th + th{border-left:1px solid var(--line)}
@@ -395,11 +395,11 @@ button:focus-visible, select:focus-visible, input:focus-visible, a:focus-visible
   .cmpgo-wrap .gobtn{max-width:420px}
 }
 </style>
-<!-- Google アナリティクス（GA4）。localhost と データセンター由来（__NOTRACK）では計測しない -->
+<!-- Google アナリティクス（GA4）。localhost と データセンター由来（data-no-track）では計測しない -->
 <script>
 (function(){
   if(location.hostname === 'localhost' || location.hostname === '127.0.0.1') return;
-  if(window.__NOTRACK) return; // src/worker.js がデータセンターASNのHTMLに注入する
+  if(document.documentElement.dataset.noTrack === 'true') return; // src/worker.js がデータセンターASNのHTMLに付与する
   var ID = 'G-191KRRCF6H';
   var s = document.createElement('script');
   s.async = true; s.src = 'https://www.googletagmanager.com/gtag/js?id=' + ID;
@@ -407,7 +407,8 @@ button:focus-visible, select:focus-visible, input:focus-visible, a:focus-visible
   window.dataLayer = window.dataLayer || [];
   window.gtag = function(){ dataLayer.push(arguments); };
   gtag('js', new Date());
-  gtag('config', ID);
+  // 共有用URLのfragmentや検索条件を解析先へ送らず、ページパスだけを記録する
+  gtag('config', ID, { page_location: location.origin + location.pathname });
 })();
 </script>
 </head>
@@ -528,13 +529,13 @@ button:focus-visible, select:focus-visible, input:focus-visible, a:focus-visible
   </details>
   <details class="onb" id="privacy" style="margin-top:8px"><summary>プライバシーポリシー</summary>
       <div class="onb-body">
-      <p>【個人情報の取得】当サイトは、会員登録・お名前・連絡先などの個人情報を取得していません。入力された条件（お子さまの年齢など）はお使いの端末内でのみ処理され、当方のサーバーに送信・保存されません。</p>
-      <p>【アクセス解析】当サイトは、サービス改善のためにGoogle アナリティクス（GA4）およびCloudflare Web Analyticsを利用しています。Google アナリティクスはCookieを使用し、閲覧されたページ・滞在時間・参照元・おおよその地域・端末情報などの利用状況をGoogle LLCへ送信します。氏名・連絡先などの個人を特定する情報は送信していません。Cloudflare Web AnalyticsはCookieを使いません。</p>
+      <p>【個人情報の取得】当サイトは、会員登録・お名前・連絡先などの個人情報を取得していません。入力された条件（お子さまの年齢・世帯状況・比較する自治体など）はお使いの端末内で処理され、当方のサーバーへ送信・保存されません。比較結果をシェアする操作をした場合のみ、復元に必要な年齢と自治体名をURLの「#」以降（サーバーへ送信されないfragment）に含めます。</p>
+      <p>【アクセス解析】当サイトは、サービス改善のためにGoogle アナリティクス（GA4）およびCloudflare Web Analyticsを利用しています。Google アナリティクスはCookieを使用し、閲覧されたページのパス・滞在時間・参照元・おおよその地域・端末情報・操作種別や件数などの利用状況をGoogle LLCへ送信します。入力した年齢・世帯状況・自治体名、エラーメッセージ、氏名・連絡先など個人を特定する情報は送信しません。Cloudflare Web AnalyticsはCookieを使いません。</p>
       <p>【外部送信の停止（オプトアウト）】Google アナリティクスによる送信を停止したい場合は、<a href="https://tools.google.com/dlpage/gaoptout" target="_blank" rel="noopener">Google アナリティクス オプトアウト アドオン</a>のご利用、またはブラウザのCookie設定で無効にできます。Googleにおけるデータの取り扱いは<a href="https://policies.google.com/technologies/partner-sites" target="_blank" rel="noopener">Googleのポリシーと規約</a>をご確認ください。</p>
       <p>【ローカルストレージ】はじめての方向け案内の表示済みフラグ等を、お使いのブラウザのローカルストレージに保存しています。個人情報は含まれず、ブラウザの設定からいつでも削除できます。</p>
       <p>【外部リンク】各自治体の公式サイトやSNSなど外部サイトへのリンクを含みます。リンク先での情報の取り扱いは、各サイトのプライバシーポリシーに従います。</p>
       <p>【変更の可能性】本ポリシーは、機能追加（アクセス解析の変更・広告の導入など）に応じて予告なく変更される場合があります。変更時は本ページで公表します。</p>
-      <p>【制定日】2026年7月17日（最終更新: 2026年7月22日）</p></div>
+      <p>【制定日】2026年7月17日（最終更新: 2026年8月5日）</p></div>
   </details>
   <h3 class="foot-title">作成者について</h3>
   <p class="onb-credit" style="margin-top:12px">制度情報の誤り・変更にお気づきの際は、<a class="report-link" href="https://docs.google.com/forms/d/e/1FAIpQLSczD3gyWyhpAA6B8xoomtCn5SQ406knoqNQ_vF8qM8zmvf3Cw/viewform" target="_blank" rel="noopener">報告フォーム（匿名OK・1分）</a>からお知らせください。<br>お問い合わせやご感想は、下記InstagramのDMにていただけるととっても励みになります🙇‍♀️</p>
@@ -577,10 +578,10 @@ button:focus-visible, select:focus-visible, input:focus-visible, a:focus-visible
   <button id="cmpClear" style="background:transparent;color:var(--ground);border:1px solid currentColor">解除</button>
 </div>
 
-<div class="overlay" id="overlay" role="dialog" aria-modal="true" aria-label="自治体比較">
-  <div class="modal">
-    <div class="modal-head"><h2>自治体をくらべる</h2><button id="cmpClose">閉じる</button></div>
-    <div class="modal-body" id="cmpBody"></div>
+<div class="cb-ov" id="cmpOv" role="dialog" aria-modal="true" aria-label="自治体比較">
+  <div class="cb-dlg">
+    <div class="cb-dlg-head"><h2>自治体をくらべる</h2><button id="cmpClose">閉じる</button></div>
+    <div class="cb-dlg-body" id="cmpBody"></div>
   </div>
 </div>
 
@@ -603,6 +604,9 @@ if(DEMO){ try{ localStorage.setItem('kosodate_onb_seen', '1'); }catch(e){} }
 const ALL_MUNIS = Object.values(PREFS).flatMap(c => c.munis);
 // ---- 計測（GA4）。gtag未読込（localhost・ブロック時）は何もしない ----
 function track(name, params){ if(typeof window.gtag === 'function') window.gtag('event', name, params || {}); }
+// ---- 現地エラーの捕捉（メッセージやURLなど利用者由来の値は送信しない） ----
+window.addEventListener('error', e => track('js_error', { error_type: 'runtime', line: Number(e.lineno) || 0 }));
+window.addEventListener('unhandledrejection', () => track('js_error', { error_type: 'promise' }));
 function findMuni(name){ return ALL_MUNIS.find(d => d.name === name); }
 // 検索用: カタカナ→ひらがな・空白除去（「セタガヤ」「せたがや」どちらでもヒットさせる）
 function toHira(s){ return s.replace(/[ァ-ヶ]/g, c => String.fromCharCode(c.charCodeAt(0) - 0x60)).replace(/[\s　]/g, ''); }
@@ -801,7 +805,7 @@ function renderBrowse(){
   el.querySelectorAll('[data-madd]').forEach(b => b.addEventListener('click', () => {
     const n = b.dataset.madd;
     if(state.compare.includes(n)) state.compare = state.compare.filter(x => x !== n);
-    else { if(state.compare.length >= MAX_CMP) return; state.compare.push(n); track('select_muni', { muni_name: n, from: 'list' }); }
+    else { if(state.compare.length >= MAX_CMP) return; state.compare.push(n); track('select_muni', { from: 'list', selected_count: state.compare.length }); }
     renderAll();
   }));
 }
@@ -814,7 +818,6 @@ function setVis(showFull, hasList){
 }
 
 function renderAll(){
-  syncUrl();
   renderPrefTabs(); renderConds(); renderCommon(); renderCmpPicker(); renderBrowse();
   document.getElementById('sortSel').value = state.sort;
   const munisAll = currentMunis();
@@ -871,12 +874,12 @@ function renderAll(){
   document.querySelectorAll('[data-detail]').forEach(b => b.addEventListener('click', () => {
     const n = b.dataset.detail;
     if(state.openDetail.has(n)) state.openDetail.delete(n);
-    else { state.openDetail.add(n); track('view_detail', { muni_name: n }); }
+    else { state.openDetail.add(n); track('view_detail'); }
     renderAll();
   }));
   document.querySelectorAll('[data-cmp]').forEach(cb => cb.addEventListener('change', () => {
     const n = cb.dataset.cmp;
-    if(cb.checked){ if(state.compare.length >= MAX_CMP){ cb.checked = false; return; } state.compare.push(n); track('select_muni', { muni_name: n, from: 'card' }); }
+    if(cb.checked){ if(state.compare.length >= MAX_CMP){ cb.checked = false; return; } state.compare.push(n); track('select_muni', { from: 'card', selected_count: state.compare.length }); }
     else state.compare = state.compare.filter(x => x !== n);
     renderAll();
   }));
@@ -1180,7 +1183,18 @@ function renderCmpBar(){
 }
 let _prevCmpCount = 0;
 function openCompare(){
-  track('open_compare', { munis: state.compare.join(','), muni_count: state.compare.length });
+  track('open_compare', { muni_count: state.compare.length });
+  try{
+    buildCompare();
+  }catch(err){
+    // 表の生成に失敗しても「暗くなるだけ」にせず、必ず何か表示する
+    track('js_error', { error_type: 'compare_render' });
+    document.getElementById('cmpBody').innerHTML =
+      '<p style="padding:24px 8px; font-size:14px">比較表の表示に失敗しました。お手数ですが、ページを再読み込みしてもう一度お試しください。改善しない場合はページ下部のフォームからお知らせいただけると助かります。</p>';
+  }
+  openModal(document.getElementById('cmpOv'), '#cmpClose');
+}
+function buildCompare(){
   const ds = state.compare.map(n => findMuni(n)).filter(Boolean);
   const anyTokyo = ds.some(d => d.pref === '東京都');
   const ss = ds.map(d => calcStages(d, state.kids));
@@ -1219,7 +1233,6 @@ function openCompare(){
     </table>
     <div class="sharerow">${shareBlockHtml()}</div>`;
   wireShare(document.getElementById('cmpBody'));
-  openModal(document.getElementById('overlay'), '#cmpClose');
 }
 
 // ---- シェア: 差額入り定型文＋ソーシャルアイコン（LINE / X / その他 / コピー） ----
@@ -1232,9 +1245,15 @@ function shareText(){
   return `${names}の子育て支援をくらべたら、${diffTxt}\n※2026年11月時点の確認情報・ご家庭の条件で変わります #クラベビー #子育て支援くらべ`;
 }
 function shareUrl(){
-  const u = new URL(location.href);
-  u.hash = '';
-  u.searchParams.set('via', 'share');
+  const u = new URL(location.origin + location.pathname);
+  const p = new URLSearchParams();
+  if(state.compare.length) p.set('c', state.compare.join(','));
+  const ages = state.kids.map(k => k.age).join(',');
+  if(state.compare.length || ages !== '-1') p.set('k', ages);
+  if(state.care !== 'ninka') p.set('r', state.care);
+  p.set('via', 'share');
+  // fragment（#以降）はHTTPリクエストに含まれないため、入力条件をサーバーへ送らない
+  u.hash = p.toString();
   return u.toString();
 }
 function shareBlockHtml(){
@@ -1262,7 +1281,7 @@ function shareBlockHtml(){
 function wireShare(root){
   root.querySelectorAll('[data-share]').forEach(b => b.addEventListener('click', async () => {
     const text = shareText(), url = shareUrl();
-    track('share', { method: b.dataset.share, content_type: 'comparison', item_id: state.compare.join(',') });
+    track('share', { method: b.dataset.share, content_type: 'comparison', item_count: state.compare.length });
     if(b.dataset.share === 'native'){
       try{ await navigator.share({ text, url }); }catch(e){ /* キャンセル時は何もしない */ }
       return;
@@ -1274,24 +1293,26 @@ function wireShare(root){
   }));
 }
 
-// ---- 共有URL: 比較状態をURLに保存・復元 ----
-function syncUrl(){
-  const p = new URLSearchParams();
-  if(state.compare.length) p.set('c', state.compare.join(','));
-  const ages = state.kids.map(k => k.age).join(',');
-  if(state.compare.length || ages !== '-1') p.set('k', ages);
-  if(state.care !== 'ninka') p.set('r', state.care);
-  const q = p.toString();
-  try{ history.replaceState(null, '', q ? '?' + q : location.pathname); }catch(e){}
-}
+// ---- 共有URL: fragmentから比較状態を復元（旧query形式も移行用に受け付ける） ----
 function restoreFromUrl(){
-  const p = new URLSearchParams(location.search);
-  const c = (p.get('c') || '').split(',').map(s => s.trim()).filter(n => findMuni(n)).slice(0, 3);
+  const hp = new URLSearchParams(location.hash.replace(/^#/, ''));
+  const qp = new URLSearchParams(location.search);
+  const p = hp.has('c') || hp.has('k') || hp.has('r') ? hp : qp;
+  const hasSharedState = p.has('c') || p.has('k') || p.has('r');
+  const c = (p.get('c') || '').split(',').map(s => s.trim()).filter(n => findMuni(n)).slice(0, MAX_CMP);
   const k = (p.get('k') || '').split(',').filter(s => s.trim() !== '').map(Number).filter(a => Number.isInteger(a) && a >= -1 && a <= 21).slice(0, MAX_KIDS);
   if(c.length) state.compare = c;
   if(k.length) state.kids = k.map(a => ({ age: a }));
   const r = p.get('r');
   if(['ninka', 'ninkagai', 'yochien', 'none'].includes(r)) state.care = r;
+  if(hasSharedState){
+    try{
+      const clean = new URL(location.href);
+      clean.searchParams.delete('c'); clean.searchParams.delete('k'); clean.searchParams.delete('r');
+      clean.hash = '';
+      history.replaceState(null, '', clean.pathname + clean.search);
+    }catch(e){}
+  }
   return c.length > 0;
 }
 
@@ -1326,9 +1347,9 @@ function closeModal(el){
   if(_lastFocus && document.contains(_lastFocus)) _lastFocus.focus();
   _lastFocus = null;
 }
-function closeCompare(){ closeModal(document.getElementById('overlay')); }
+function closeCompare(){ closeModal(document.getElementById('cmpOv')); }
 document.addEventListener('keydown', e => {
-  const open = ['onbOv', 'overlay'].map(id => document.getElementById(id)).find(x => x && x.classList.contains('show'));
+  const open = ['onbOv', 'cmpOv'].map(id => document.getElementById(id)).find(x => x && x.classList.contains('show'));
   if(!open) return;
   if(e.key === 'Escape'){ e.preventDefault(); open.id === 'onbOv' ? closeOnb() : closeCompare(); return; }
   if(e.key === 'Tab'){
@@ -1374,11 +1395,11 @@ document.addEventListener('click', e => {
   const a = e.target.closest('a[href]');
   if(!a) return;
   const href = a.getAttribute('href') || '';
-  if(a.classList.contains('sicon')) track('share', { method: href.includes('line.me') ? 'line' : 'x', content_type: 'comparison', item_id: state.compare.join(',') });
+  if(a.classList.contains('sicon')) track('share', { method: href.includes('line.me') ? 'line' : 'x', content_type: 'comparison', item_count: state.compare.length });
   else if(a.classList.contains('pf-ig') || a.classList.contains('iglink')) track('click_cta', { cta: 'instagram', location: a.classList.contains('pf-ig') ? 'profile' : 'onboarding' });
   else if(a.classList.contains('pf-line')) track('click_cta', { cta: 'line', location: 'profile' });
   else if(a.classList.contains('report-link')) track('click_cta', { cta: 'report_form', location: 'footer' });
-  else if(a.classList.contains('official') || a.classList.contains('ext')) track('click_official', { muni_name: a.closest('.card')?.dataset.name || '' });
+  else if(a.classList.contains('official') || a.classList.contains('ext')) track('click_official', { link_type: 'municipality' });
 });
 
 // 「注○」参照リンクから飛んだとき、閉じている注記アコーディオンを開いてから着地させる
@@ -1392,7 +1413,7 @@ document.addEventListener('click', e => {
 document.getElementById('footOnb').addEventListener('click', openOnb);
 document.getElementById('cmpClear').addEventListener('click', () => { state.compare = []; renderAll(); });
 document.getElementById('cmpClose').addEventListener('click', closeCompare);
-document.getElementById('overlay').addEventListener('click', e => { if(e.target.id === 'overlay') closeCompare(); });
+document.getElementById('cmpOv').addEventListener('click', e => { if(e.target.id === 'cmpOv') closeCompare(); });
 
 renderAll();
 if(sharedOpen) setTimeout(() => document.getElementById('list')?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 150);

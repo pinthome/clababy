@@ -8,6 +8,7 @@ const CANONICAL_HOST = 'clababy.com';
 // 旧ドメイン。SEO評価の引き継ぎのため301で新ドメインへ転送する（ルートは残し続けること）
 const LEGACY_HOSTS = ['kosodate.pint-home.com'];
 const ALLOWED_ORIGINS = ['https://clababy.com'];
+const STANDARD_METHODS = ['GET', 'HEAD', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'];
 
 // AI学習・スクレイピング用クローラーはUAレベルでブロック（robots.txtは助言に過ぎないため強制する）。
 // Google-Extended / Applebot-Extended はUAを持たないrobots.txt専用トークンなのでここには含めない。
@@ -51,44 +52,72 @@ function isSameSiteRequest(request, isLocal) {
   return ALLOWED_ORIGINS.some(o => ref === o || ref.startsWith(o + '/'));
 }
 
-export default {
-  async fetch(request, env) {
-    const url = new URL(request.url);
-    const isLocal = env.DEV || url.hostname === 'localhost' || url.hostname === '127.0.0.1';
-    if (AI_BOT_UA.test(request.headers.get('user-agent') || '')) {
-      return new Response('Forbidden', { status: 403 });
-    }
-    if (url.protocol === 'http:' && !isLocal) {
-      url.protocol = 'https:';
-      return Response.redirect(url.toString(), 301);
-    }
-    // 旧ドメインは全パス維持で新ドメインへ301（kosodate.pint-home.com/setagaya-ku/ → clababy.com/setagaya-ku/）
-    if (LEGACY_HOSTS.includes(url.hostname)) {
-      url.hostname = CANONICAL_HOST;
-      return Response.redirect(url.toString(), 301);
-    }
-    if (url.pathname === '/api/prefs') {
-      if (!isSameSiteRequest(request, isLocal)) {
-        return new Response('Forbidden', { status: 403 });
-      }
-      return new Response(PREFS_BODY, {
+async function handleRequest(request, env) {
+  const url = new URL(request.url);
+  const isLocal = env.DEV === 'true' || url.hostname === 'localhost' || url.hostname === '127.0.0.1';
+  if (AI_BOT_UA.test(request.headers.get('user-agent') || '')) {
+    return new Response('Forbidden', { status: 403 });
+  }
+  if (url.protocol === 'http:' && !isLocal) {
+    url.protocol = 'https:';
+    return Response.redirect(url.toString(), 301);
+  }
+  // 旧ドメインは全パス維持で新ドメインへ301（kosodate.pint-home.com/setagaya-ku/ → clababy.com/setagaya-ku/）
+  if (LEGACY_HOSTS.includes(url.hostname)) {
+    url.hostname = CANONICAL_HOST;
+    return Response.redirect(url.toString(), 301);
+  }
+  if (url.pathname === '/api/prefs') {
+    if (request.method !== 'GET' && request.method !== 'HEAD') {
+      return new Response('Method Not Allowed', {
+        status: 405,
         headers: {
-          'content-type': 'application/json; charset=utf-8',
-          // ブラウザには1時間キャッシュさせ、共有キャッシュ（CDN等）には載せない
-          'cache-control': 'private, max-age=3600',
-          'x-robots-tag': 'noindex',
-          'cross-origin-resource-policy': 'same-origin',
+          'allow': 'GET, HEAD',
+          'cache-control': 'no-store',
         },
       });
     }
-    const res = await env.ASSETS.fetch(request);
-    // データセンター由来のHTMLアクセスにはgtagより先に __NOTRACK を立て、GA4に載せない
-    if (!isDatacenter(request)) return res;
-    if (!/text\/html/i.test(res.headers.get('content-type') || '')) return res;
-    return new HTMLRewriter()
-      .on('head', {
-        element(el) { el.prepend('<script>window.__NOTRACK=1</script>', { html: true }); },
-      })
-      .transform(res);
+    if (!isSameSiteRequest(request, isLocal)) {
+      return new Response('Forbidden', { status: 403 });
+    }
+    return new Response(request.method === 'HEAD' ? null : PREFS_BODY, {
+      headers: {
+        'content-type': 'application/json; charset=utf-8',
+        // ブラウザには1時間キャッシュさせ、共有キャッシュ（CDN等）には載せない
+        'cache-control': 'private, max-age=3600',
+        'x-robots-tag': 'noindex',
+        'cross-origin-resource-policy': 'same-origin',
+      },
+    });
+  }
+  const res = await env.ASSETS.fetch(request);
+  // データセンター由来のHTMLは実行可能なスクリプトを追加せず、計測抑止用の属性だけを付与する
+  if (!isDatacenter(request)) return res;
+  if (!/text\/html/i.test(res.headers.get('content-type') || '')) return res;
+  return new HTMLRewriter()
+    .on('html', {
+      element(el) { el.setAttribute('data-no-track', 'true'); },
+    })
+    .transform(res);
+}
+
+export default {
+  async fetch(request, env) {
+    try {
+      return await handleRequest(request, env);
+    } catch {
+      const method = STANDARD_METHODS.includes(request.method) ? request.method : 'OTHER';
+      console.error(JSON.stringify({
+        event: 'worker_unhandled_error',
+        method,
+      }));
+      return new Response('Internal Server Error', {
+        status: 500,
+        headers: {
+          'content-type': 'text/plain; charset=utf-8',
+          'cache-control': 'no-store',
+        },
+      });
+    }
   },
 };

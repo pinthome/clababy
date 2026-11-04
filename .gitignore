@@ -8,6 +8,9 @@ node_modules/
 .DS_Store
 # ビルド生成物（ソースは app/index.html）
 public/index.html
+public/app.css
+public/app.js
+public/analytics.js
 # 自治体別ページ・sitemap（scripts/build-pages.mjs が生成）
 public/*/
 !public/img/

@@ -7,7 +7,13 @@
     "build": "node scripts/build.mjs && node scripts/build-pages.mjs",
     "dev": "npm run build && wrangler dev",
     "test": "npm run build && node tests/smoke.mjs && node tests/worker.mjs",
-    "deploy": "npm run build && wrangler deploy"
+    "check:audit": "npm audit",
+    "check:signatures": "npm audit signatures",
+    "check:startup": "npm run build && wrangler check startup --env production --outfile .wrangler/worker-startup.cpuprofile",
+    "check": "npm test && npm run check:audit && npm run check:signatures && npm run deploy:dry-run && npm run check:startup",
+    "deploy": "node -e \"console.error('本番デプロイは npm run deploy:production を明示実行してください。'); process.exit(1)\"",
+    "deploy:dry-run": "npm run build && wrangler deploy --dry-run --env production",
+    "deploy:production": "npm run build && wrangler deploy --env production"
   },
   "license": "ISC",
   "type": "module",
@@ -15,6 +21,10 @@
     "node": ">=22"
   },
   "devDependencies": {
-    "wrangler": "^4.113.0"
+    "esbuild": "^0.28.1",
+    "wrangler": "^4.151.3"
+  },
+  "overrides": {
+    "undici": "7.30.1"
   }
 }
