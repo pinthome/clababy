@@ -96,18 +96,23 @@ function section(title, body) {
 
 // keizaiテキストを 国／自治体独自 の2層に分けて整形する（都県共通分は「◯◯の共通制度」節に譲る）。
 // birth/bday の構造化データと重複する行は構造化側（金額の内訳つき）を優先する
+const baseLabel = l => l.replace(/[（(][^）)]*[）)]/g, '').trim();
+const ageLabel = a => Number.isInteger(a) ? `${a}歳` : `${Math.floor(a)}歳${Math.round((a % 1) * 12)}か月`;
+const bdayWhen = b => Number.isInteger(b.age) && /誕生|バースデー/.test(b.label) ? `${ageLabel(b.age)}のお誕生日` : `${ageLabel(b.age)}時点`;
+
 function renderKeizai(m, pref) {
   const kuni = [], muni = [];
   const ownLabels = [...(m.birth || []), ...(m.bday || [])].map(b => b.label);
   for (const line of (m.keizai || '').split('\n').filter(Boolean)) {
     if (line.startsWith('【都】') || line.startsWith('【県】')) continue;
     if (line.startsWith('【国】')) { kuni.push(`<li>${nameDetail(line.replace('【国】', '').trim())}</li>`); continue; }
-    if (ownLabels.some(l => line.startsWith(l))) continue;
+    // 構造化側のラベルに括弧書き（例: 出産助成金（上限））があっても、同じ給付の行は重ねて出さない
+    if (ownLabels.some(l => line.startsWith(l) || (baseLabel(l).length >= 3 && line.startsWith(baseLabel(l))))) continue;
     muni.push(`<li>${nameDetail(line)}</li>`);
   }
   const own = [
     ...(m.birth || []).map(b => `<li><b>${esc(b.label)}</b>：${mny(esc(amounts3(b.amounts)))}</li>`),
-    ...(m.bday || []).map(b => `<li><b>${esc(b.label)}</b>（${b.age}歳のお誕生日）：${mny(esc(amounts3(b.amounts)))}</li>`),
+    ...(m.bday || []).map(b => `<li><b>${esc(b.label)}</b>（${bdayWhen(b)}）：${mny(esc(amounts3(b.amounts)))}</li>`),
     ...muni,
   ];
   return [

@@ -510,8 +510,8 @@ button:focus-visible, select:focus-visible, input:focus-visible, a:focus-visible
   <div class="fn"><span class="num">注2</span><span><b>ステージ別金額の内訳。</b>妊娠〜出生＝妊婦のための支援給付・出産育児一時金・都の赤ちゃんファースト・自治体の出産祝金等／未就学（0〜5歳）＝児童手当・018サポート・誕生日等の給付・保育料無償化や認可外補助（保育予定に応じて）／小中高（6〜18歳）＝児童手当・018サポート・入学祝金・中学校給食費（無償の場合 月5,000円×中学の残り期間で概算）。児童手当の第3子以降増額は、入力されたお子さまのうち22歳未満のきょうだい数で1年ごとに判定した概算です（18〜21歳のごきょうだいも入力すると精度が上がります。実際の判定は22歳年度末までの子が対象です）。</span></div>
   <div class="fn"><span class="num">注3</span><span><b>保育料無償化・高校授業料の扱い。</b>保育料は「認可保育園を利用予定」の場合のみ、0〜2歳児が無償になる自治体（東京＝都制度で第1子から所得制限なし、埼玉＝県事業で第3子以降、ほか市町村独自）について平均3万円/月×利用月数で換算しています。実際の保育料は世帯所得で変わります。全国共通の無償化（3〜5歳、非課税世帯の0〜2歳、同時在園の多子軽減）は差が出ないため換算していません。高校授業料は2026年4月から国制度で公私とも実質無償（私立上限45.7万円/年・所得制限なし）のため換算せず、都県の上乗せ・入学金補助の差は「都県の制度」欄に記載しています。</span></div>
   <div class="fn"><span class="num">注4</span><span><b>「そのほかの制度」タグは公表情報からの機械抽出</b>による概要で、制度の有無・名称の目安です。詳細・最新の実施状況は各カードの詳細と公式サイトでご確認ください。</span></div>
-  <div class="fn"><span class="num">注5</span><span><b>医療費・給食・待機児童。</b>医療費助成は金額換算していません。学校給食費は、中学校の無償化のみ月5,000円×中学の残り期間で概算換算して合計に含めます（小学校は2026年4月から全国共通のため換算しません。一部補助・多子限定の場合は該当時のみ）。待機児童数は保育所が令和8年4月1日時点の公表値・放課後児童クラブが令和8年5月1日時点の公表値（国の速報値）です。</span></div>
-  <div class="fn"><span class="num">注6</span><span>制度内容は<b>2026年7月時点</b>の各自治体公式サイト・各都県の公表資料にもとづく参考情報です。制度は随時変わり、支給の可否には条件がある場合があります。ご提案・意思決定の前に、必ず各自治体の公式サイトで最新情報をご確認ください。</span></div>
+  <div class="fn"><span class="num">注5</span><span><b>医療費・給食・待機児童。</b>医療費助成は金額換算していません。学校給食費は、中学校の無償化のみ月5,000円×中学の残り期間で概算換算して合計に含めます（小学校は2026年4月から全国共通のため換算しません。多子限定・中1のみ無償の場合は該当する期間のみ。一部補助は換算しません）。待機児童数は保育所が令和8年4月1日時点の公表値・放課後児童クラブが令和8年5月1日時点の公表値（国の速報値）です。</span></div>
+  <div class="fn"><span class="num">注6</span><span>制度内容は<b>2026年7月〜11月に確認した</b>各自治体公式サイト・各都県の公表資料にもとづく参考情報です。制度は随時変わり、支給の可否には条件がある場合があります。ご提案・意思決定の前に、必ず各自治体の公式サイトで最新情報をご確認ください。</span></div>
   </div>
   </details>
   <details class="onb" style="margin-top:8px"><summary>自治体別の制度まとめページ（212市区町村）</summary>
@@ -591,7 +591,7 @@ const PREFS = await fetch('/api/prefs').then(r => r.ok ? r.json() : Promise.reje
 });
 Object.entries(PREFS).forEach(([p, conf]) => conf.munis.forEach(d => d.pref = p));
 const ALL = '1都3県すべて';
-const TAG_LABELS = {sango:'産後ケア', byoji:'病児保育', ichiji:'一時預かり', helper:'家事・育児ヘルパー', sitter:'ベビーシッター補助', ido:'送迎・移動支援', goods:'おむつ・育児用品の支給', jutaku:'住宅支援'};
+const TAG_LABELS = {sango:'産後ケア', byoji:'病児保育', ichiji:'一時預かり', helper:'家事・育児ヘルパー', sitter:'ベビーシッター補助', ido:'送迎・移動支援', goods:'おむつ・育児用品の支給', jutaku:'住宅支援', book:'絵本などのプレゼント'};
 const STAGE_LABELS = {birth:'妊娠〜出生', pre:'未就学', school:'小中高'};
 const MAX_KIDS = 10;
 const state = { view:'main', showAll:false, q:'', pref:'1都3県すべて', kids:[{age:-1}], care:'ninka', single:false, twins:false, careNeeds:false, cmpPref:'東京都', sort:'name', compare:[], openDetail:new Set() };
@@ -648,6 +648,8 @@ function calcStages(d, kids){
     // 自治体独自の月額給付（tsuki: from歳以上to歳未満に月額支給）
     if(age < 18){
       (d.tsuki || []).forEach(ts => {
+        // homeOnly: 保育所等を利用しない場合のみ支給（認可・認可外を選んだら加算しない）
+        if(ts.homeOnly && (state.care === 'ninka' || state.care === 'ninkagai')) return;
         const from = Math.max(aEff, ts.from ?? 0), to = Math.min(ts.to ?? 18, 18);
         const preY = Math.max(0, Math.min(to, 6) - from);
         const schY = Math.max(0, to - Math.max(from, 6));
@@ -684,6 +686,7 @@ function calcStages(d, kids){
         const yrs = Math.min(15 - aEff, 3);
         const c = d.chuKyushoku;
         if(c === 'all' || (c === 'third' && idx >= 2) || (c === 'second' && idx >= 1)) addM('school', `中学校給食費 無償（残り${yrs}年分・月5,000円で概算）`, yrs * 60000);
+        else if(d.chuKyushokuG1 && aEff < 13) addM('school', '中学校給食費 中1無償（1年分・月5,000円で概算）', 60000);
       }
     }
   });
@@ -1058,7 +1061,7 @@ function benefitsHtml(d, s){
     return `<div class="dline${on ? '' : ' off'}"><span class="dwhen">${esc(when)}</span><span><b>${esc(label)}</b>　${mnyHtml(esc(amt))}${on ? '' : '<span class="offtag">合計外</span>'}</span></div>`;
   };
   (d.birth || []).forEach(b => rows.push(row('妊娠・出産', b.label, amtText(b.amounts))));
-  (d.bday || []).forEach(b => rows.push(row(`${b.age}歳`, b.label, amtText(b.amounts))));
+  (d.bday || []).forEach(b => rows.push(row(ageLabel(b.age), b.label, amtText(b.amounts))));
   (d.tsuki || []).forEach(ts => rows.push(row(`${ts.from}〜${ts.to - 1}歳`, ts.label, `月${ts.monthly.toLocaleString()}円`)));
   if(!rows.length) return '独自の現金・商品券給付はなし';
   const note = rows.some(r => r.includes('offtag'))
@@ -1095,6 +1098,7 @@ function sonotaHtml(s){
   if(!s) return '—';
   return listify(s).split('\n').map(l => `・${mnyHtml(esc(l))}`).join('<br>');
 }
+function ageLabel(a){ return Number.isInteger(a) ? `${a}歳` : `${Math.floor(a)}歳${Math.round((a % 1) * 12)}か月`; }
 function amtText(a){ return (a[0] === a[1] && a[1] === a[2]) ? man(a[0]) : `第1子${man(a[0])}・第2子${man(a[1])}・第3子以降${man(a[2])}`; }
 // 「、」区切りのテキストを1項目1行に（括弧内の「、」では改行しない）
 function listify(s){
@@ -1225,7 +1229,7 @@ function shareText(){
   const names = ds.map(d => d.name).join('と');
   const diff = Math.max(...totals) - Math.min(...totals);
   const diffTxt = diff >= 10000 ? `18歳までの概算で ${man(diff)} の差があった😳` : '18歳までの概算はほぼ同じだった！';
-  return `${names}の子育て支援をくらべたら、${diffTxt}\n※2026年7月時点・ご家庭の条件で変わります #クラベビー #子育て支援くらべ`;
+  return `${names}の子育て支援をくらべたら、${diffTxt}\n※2026年11月時点の確認情報・ご家庭の条件で変わります #クラベビー #子育て支援くらべ`;
 }
 function shareUrl(){
   const u = new URL(location.href);
@@ -1276,15 +1280,18 @@ function syncUrl(){
   if(state.compare.length) p.set('c', state.compare.join(','));
   const ages = state.kids.map(k => k.age).join(',');
   if(state.compare.length || ages !== '-1') p.set('k', ages);
+  if(state.care !== 'ninka') p.set('r', state.care);
   const q = p.toString();
   try{ history.replaceState(null, '', q ? '?' + q : location.pathname); }catch(e){}
 }
 function restoreFromUrl(){
   const p = new URLSearchParams(location.search);
   const c = (p.get('c') || '').split(',').map(s => s.trim()).filter(n => findMuni(n)).slice(0, 3);
-  const k = (p.get('k') || '').split(',').map(Number).filter(a => Number.isInteger(a) && a >= -1 && a <= 21).slice(0, MAX_KIDS);
+  const k = (p.get('k') || '').split(',').filter(s => s.trim() !== '').map(Number).filter(a => Number.isInteger(a) && a >= -1 && a <= 21).slice(0, MAX_KIDS);
   if(c.length) state.compare = c;
   if(k.length) state.kids = k.map(a => ({ age: a }));
+  const r = p.get('r');
+  if(['ninka', 'ninkagai', 'yochien', 'none'].includes(r)) state.care = r;
   return c.length > 0;
 }
 
