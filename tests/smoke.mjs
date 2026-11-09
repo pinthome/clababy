@@ -105,7 +105,7 @@ assert(html.includes('report_form'), '報告フォームクリックのGA計測�
   assert(dirs.length === 212, `自治体別ページが212枚ある（実際: ${dirs.length}）`);
   for (const path of [...Object.values(PREF_SLUG), 'ranking/shussan-kyufu', 'ranking/hoikuryo-mushoka', 'ranking/kyushoku-mushoka', 'ranking/taiki-jido-zero']) {
     const hub = readFileSync(new URL(`../public/${path}/index.html`, import.meta.url), 'utf8');
-    assert(hub.includes(`<link rel="canonical" href="https://clababy.com/${path}/">`) && /<tbody>|class="mlinks"/.test(hub),
+    assert(hub.includes(`<link rel="canonical" href="https://clababy.com/${path}/">`) && /<tbody>|class="mlinks"|class="rank"/.test(hub),
       `ハブページ /${path}/ にcanonicalと自治体リンクがある`);
   }
   const setagayaPage = readFileSync(new URL('../public/setagaya-ku/index.html', import.meta.url), 'utf8');

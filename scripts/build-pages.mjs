@@ -246,7 +246,7 @@ export function slugOf(m) {
 
 // ---- 表示ヘルパー ----
 const esc = s => String(s ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
-const man = n => n >= 10000 && n % 10000 === 0 ? `${n / 10000}万円` : `${n.toLocaleString('ja-JP')}円`;
+const man = n => n >= 10000 && n % 1000 === 0 ? `${(n / 10000).toLocaleString('ja-JP', { maximumFractionDigits: 1 })}万円` : `${n.toLocaleString('ja-JP')}円`;
 const amounts3 = a => {
   if (!a || !a.length) return '';
   const [a1, a2, a3] = a;
@@ -312,6 +312,8 @@ const BASE_CSS = `:root{--ground:#FBF6EE;--tint:#F5F1E8;--surface:#FFF;--ink:#14
 *{box-sizing:border-box}
 body{margin:0;background:var(--ground);color:var(--ink);font-family:"Hiragino Maru Gothic ProN","ヒラギノ丸ゴ ProN",ui-rounded,"Hiragino Kaku Gothic ProN",sans-serif;line-height:1.75;font-size:15px}
 main{max-width:720px;margin:0 auto;padding:20px 16px 48px}
+main.wide{max-width:980px}
+@media (min-width:641px){.kpis{grid-template-columns:repeat(4,1fr)}.cmp td{white-space:nowrap}}
 .crumb{font-size:12px;color:var(--muted)}.crumb a{color:var(--muted)}
 h1{font-size:24px;line-height:1.4;margin:10px 0 4px}
 .sub{color:var(--muted);font-size:13px;margin:0 0 14px}
@@ -336,22 +338,51 @@ b.m{color:var(--joy);font-variant-numeric:tabular-nums}
 .lay{display:inline-block;font-size:11px;font-weight:700;color:#fff;border-radius:999px;padding:2px 10px;line-height:1.6}
 .l-kuni{background:#7E90A3}.l-to{background:#14264E}.l-muni{background:var(--joy)}
 .faq dt{font-weight:700;margin:12px 0 2px}.faq dt:first-child{margin-top:0}.faq dd{margin:0 0 0 1em}
-.navlinks,.mlinks{display:flex;flex-wrap:wrap;gap:4px 14px;font-size:13.5px;margin:4px 0 10px}
+.navlinks,.mlinks{display:flex;flex-wrap:wrap;gap:8px;font-size:13.5px;margin:6px 0 12px}
+.navlinks a,.mlinks a{display:inline-block;background:var(--surface);border:1px solid var(--line);border-radius:999px;padding:6px 14px;text-decoration:none;color:var(--ink);line-height:1.4}
+section .mlinks a{background:var(--tint);border-color:transparent}
+.navlinks a:hover,.mlinks a:hover{border-color:var(--ink)}
+.mlinks .sub-n{font-size:11px;color:var(--muted);margin-left:6px}
+.kpis{display:grid;grid-template-columns:repeat(2,1fr);gap:10px;margin:4px 0 6px}
+.kpi{background:var(--tint);border-radius:14px;padding:12px 14px}
+.kpi .v{font-size:26px;font-weight:700;color:var(--joy);line-height:1.2;font-variant-numeric:tabular-nums}
+.kpi .v small{font-size:13px;color:var(--muted);font-weight:400;margin-left:2px}
+.kpi .l{font-size:12.5px;line-height:1.5;margin-top:2px}
+.rank{list-style:none;padding:0;margin:6px 0}
+.rank li{display:flex;align-items:center;gap:10px;padding:8px 0;border-top:1px solid var(--line);margin:0}
+.rank li:first-child{border-top:0}
+.rank .no{flex:0 0 28px;height:28px;border-radius:50%;background:var(--tint);display:grid;place-items:center;font-size:13px;font-weight:700}
+.rank li:nth-child(-n+3) .no{background:var(--joy);color:#fff}
+.rank .nm{flex:1;min-width:0}
+.rank .nm a{font-weight:700}
+.rank .nm small{display:block;font-size:11.5px;color:var(--muted);line-height:1.5}
+.rank .amt{font-weight:700;color:var(--joy);white-space:nowrap;font-variant-numeric:tabular-nums}
 .sitenav{margin:22px 0 0;padding:16px 4px 0;border-top:1px solid var(--line)}
 .nav-h{font-weight:700;font-size:13px;margin:8px 0 0}
-.tbl{overflow-x:auto;-webkit-overflow-scrolling:touch;margin:6px -4px}
-table{border-collapse:collapse;width:100%;font-size:13px;min-width:560px}
-th,td{border-bottom:1px solid var(--line);padding:8px 6px;text-align:left;vertical-align:top}
-thead th{font-size:12px;color:var(--muted);white-space:nowrap}
-tbody th{white-space:nowrap}
-td.n{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
+table.cmp{border-collapse:collapse;width:100%;font-size:13.5px}
+.cmp th,.cmp td{border-bottom:1px solid var(--line);padding:10px 8px;text-align:left;vertical-align:top}
+.cmp thead th{font-size:12px;color:var(--muted);font-weight:400;line-height:1.4}
+.cmp tbody th{white-space:nowrap;font-size:14.5px}
+.cmp tbody tr:nth-child(even){background:#FCFAF6}
+.cmp td.n{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
+.good{color:var(--joy);font-weight:700}
+.dim{color:#9AA5B1}
 .pf{display:block;font-size:11px;color:var(--muted);font-weight:400}
+@media (max-width:640px){
+  .cmp thead{display:none}
+  .cmp,.cmp tbody,.cmp tr{display:block}
+  .cmp tr{border:1px solid var(--line);border-radius:14px;padding:10px 14px;margin:0 0 10px;background:var(--surface)!important}
+  .cmp tbody th{display:block;border:0;padding:0 0 6px;font-size:16px}
+  .cmp td{display:flex;justify-content:space-between;gap:12px;border:0;border-top:1px dashed var(--line);padding:6px 0;text-align:right}
+  .cmp td::before{content:attr(data-l);color:var(--muted);font-size:12.5px;text-align:left;flex:0 0 auto}
+  .cmp td.n{text-align:right}
+}
 .cta{display:block;text-align:center;background:linear-gradient(135deg,#2A4173,#14264E);color:#fff;text-decoration:none;border-radius:999px;padding:15px 20px;font-weight:700;margin:22px 0 10px}
 a{color:#2A4173}
 footer{font-size:11.5px;color:var(--muted);text-align:center;padding:8px 16px 32px}`;
 
 // 生成ページ共通のHTML骨格
-function shell({ title, ogTitle, desc, url, ld, body, ogType = 'article', footer }) {
+function shell({ title, ogTitle, desc, url, ld, body, ogType = 'article', footer, wide = false }) {
   return `<!DOCTYPE html>
 <html lang="ja">
 <head>
@@ -377,7 +408,7 @@ ${BASE_CSS}
 </style>
 </head>
 <body>
-<main>
+<main${wide ? ' class="wide"' : ''}>
 ${body}
 ${siteNav()}
 </main>
@@ -556,7 +587,7 @@ function hubShell({ path, title, h1, lead, desc, body, crumbs, items }) {
     ],
   });
   return shell({
-    title: `${title}｜クラベビー`, ogTitle: h1, desc, url, ld, ogType: 'website',
+    title: `${title}｜クラベビー`, ogTitle: h1, desc, url, ld, ogType: 'website', wide: true,
     body: `<nav class="crumb"><a href="/">クラベビー</a>${crumbs.map(c => ` › ${esc(c[0])}`).join('')}</nav>
 <h1>${esc(h1)}</h1>
 <p class="sub">${lead}</p>
@@ -576,22 +607,24 @@ function renderPrefHub(pref, conf, rows) {
   const top = [...rows].sort((a, b) => ownFirst(b.m) - ownFirst(a.m)).filter(r => ownFirst(r.m) > 0).slice(0, 5);
   const prefList = (conf.prefItems || []).map(i => `<li>${mny(esc(i[0]))}</li>`).join('');
   const desc = `${pref}の全${n}市区町村の子育て支援を一覧で比較。18歳まで医療費負担なしは${iryo18}自治体、小中の給食費無償は${kyu}自治体、保育所の待機児童ゼロは${zero}自治体。医療費・給食費・待機児童・保育料・出産時の独自給付を表でくらべられます。`;
-  const table = `<div class="tbl"><table><thead><tr><th>自治体</th><th>医療費</th><th>給食費</th><th>保育所待機</th><th>0〜2歳保育料の無償化</th><th>独自の出産・誕生給付（第1子）</th></tr></thead><tbody>${
-    rows.map(r => `<tr>${muniCell(r)}<td>${esc(r.m.iryoChip)}</td><td>${esc(r.m.kyushokuChip)}</td><td class="n">${r.m.hoiku}人</td><td>${MUSHO_SHORT[r.m.hoikuMusho] || '—'}</td><td class="n">${ownFirst(r.m) ? man(ownFirst(r.m)) : '—'}</td></tr>`).join('')
-  }</tbody></table></div>`;
+  const table = `<table class="cmp"><thead><tr><th>自治体</th><th>医療費</th><th>給食費</th><th>保育所<br>待機児童</th><th>0〜2歳<br>保育料無償</th><th>独自の出産・<br>誕生給付</th></tr></thead><tbody>${
+    rows.map(r => {
+      const f = ownFirst(r.m);
+      return `<tr>${muniCell(r)}<td data-l="医療費"${r.m.iryoChip === '18歳まで負担なし' ? ' class="good"' : ''}>${esc(r.m.iryoChip)}</td><td data-l="給食費"${r.m.chuKyushoku === 'all' ? ' class="good"' : ''}>${esc(r.m.kyushokuChip)}</td><td data-l="保育所の待機児童" class="n${r.m.hoiku === 0 ? ' good' : ''}">${r.m.hoiku}人</td><td data-l="0〜2歳の保育料無償"${r.m.hoikuMusho === 'first' ? ' class="good"' : r.m.hoikuMusho === 'none' ? ' class="dim"' : ''}>${MUSHO_SHORT[r.m.hoikuMusho] || '—'}</td><td data-l="独自の出産・誕生給付（第1子）" class="n${f ? '' : ' dim'}">${f ? man(f) : 'なし'}</td></tr>`;
+    }).join('')
+  }</tbody></table>`;
   return hubShell({
     path: `/${PREF_SLUG[pref]}/`,
     title: `${pref}の子育て支援を全${n}市区町村で比較【医療費・給食費・待機児童】`,
     h1: `${pref}の子育て支援 市区町村くらべ（全${n}自治体）`,
     lead: `保育所待機児童数は${esc(conf.asof.hoiku)}時点、そのほかは各自治体の公表情報にもとづく`,
     desc, crumbs: [[`${pref}の子育て支援`, `/${PREF_SLUG[pref]}/`]], items: rows,
-    body: `${section('ひと目でわかる' + pref + 'の子育て支援', `<ul>
-<li>子ども医療費が18歳まで自己負担なし：<b class="m">${iryo18}</b> / ${n}自治体</li>
-<li>小学校・中学校の給食費がどちらも無償：<b class="m">${kyu}</b> / ${n}自治体</li>
-<li>保育所の待機児童ゼロ：<b class="m">${zero}</b> / ${n}自治体</li>
-<li>0〜2歳の保育料が第1子から無償：<b class="m">${musho1}</b> / ${n}自治体</li>
-</ul>${top.length ? `<h3>出産・誕生時の独自給付が多い自治体（第1子）</h3><ol>${top.map(r => `<li><a href="/${r.slug}/">${esc(r.m.name)}</a>：${mny(man(ownFirst(r.m)))}</li>`).join('')}</ol>` : ''}`)}
-${section(`${pref}の全${n}自治体の比較表`, `${table}<p class="note">自治体名をタップすると、その自治体の制度の詳細ページを開きます。「独自の出産・誕生給付」は自治体独自の現金・ポイント・商品券等の合計で、国・都県の共通給付は含みません。</p>`)}
+    body: `${section('ひと目でわかる' + pref + 'の子育て支援', `<div class="kpis">${[
+  [iryo18, '医療費が18歳まで<br>自己負担なし'], [kyu, '小・中学校の<br>給食費が無償'],
+  [zero, '保育所の<br>待機児童ゼロ'], [musho1, '0〜2歳の保育料が<br>第1子から無償'],
+].map(([v, l]) => `<div class="kpi"><div class="v">${v}<small>/ ${n}自治体</small></div><div class="l">${l}</div></div>`).join('')}</div>`)}
+${top.length ? section('出産・誕生時の独自給付が多い自治体（第1子）', `<ol class="rank">${top.map((r, i) => `<li><span class="no">${i + 1}</span><span class="nm"><a href="/${r.slug}/">${esc(r.m.name)}</a></span><span class="amt">${man(ownFirst(r.m))}</span></li>`).join('')}</ol><p><a href="/ranking/shussan-kyufu/">1都3県のランキングを見る →</a></p>`) : ''}
+${section(`${pref}の全${n}自治体の比較表`, `${table}<p class="note">赤字は手厚い項目です。自治体名をタップすると、その自治体の制度の詳細ページを開きます。「独自の出産・誕生給付」は自治体独自の現金・ポイント・商品券等の合計で、国・都県の共通給付は含みません。</p>`)}
 ${section(`${pref}の共通制度（全自治体で利用可）`, prefList ? `<ul>${prefList}</ul>` : '')}`,
   });
 }
@@ -606,12 +639,12 @@ function renderRanking(def, all, prefs) {
     const rows = all.filter(r => ownFirst(r.m) > 0).sort((a, b) => ownFirst(b.m) - ownFirst(a.m) || a.m.yomi.localeCompare(b.m.yomi, 'ja'));
     let rank = 0, prev = null;
     const trs = rows.map((r, i) => { const v = ownFirst(r.m); if (v !== prev) { rank = i + 1; prev = v; }
-      return `<tr><td class="n">${rank}</td>${muniCell(r, true)}<td class="n"><b class="m">${man(v)}</b></td><td>${[...r.m.birth, ...r.m.bday].filter(b => b.amounts[0] > 0).map(b => esc(b.label)).join('、')}</td></tr>`; }).join('');
+      return `<li><span class="no">${rank}</span><span class="nm"><a href="/${r.slug}/">${esc(r.m.name)}</a><small>${esc(r.pref)}｜${[...r.m.birth, ...r.m.bday].filter(b => b.amounts[0] > 0).map(b => esc(b.label)).join('、')}</small></span><span class="amt">${man(v)}</span></li>`; }).join('');
     const t = rows.slice(0, 3).map(r => `${r.m.name}（${man(ownFirst(r.m))}）`).join('、');
     return hubShell({ path: `/ranking/${def.slug}/`, title: def.title, h1: def.title, crumbs, items: rows,
       lead: '東京・神奈川・埼玉・千葉の212市区町村から、自治体独自の給付がある' + rows.length + '自治体を比較',
       desc: `1都3県212市区町村のうち、出産・誕生時に自治体独自の給付がある${rows.length}自治体を金額順にランキング。上位は${t}。国・都県の共通給付を除いた、第1子の場合の合計額です。`,
-      body: section('ランキング（第1子の場合）', `<div class="tbl"><table><thead><tr><th>順位</th><th>自治体</th><th>独自給付の合計</th><th>内訳</th></tr></thead><tbody>${trs}</tbody></table></div>
+      body: section('ランキング（第1子の場合）', `<ol class="rank">${trs}</ol>
 <p class="note">出産祝い金・出産費助成・誕生日の給付など、自治体独自の現金・ポイント・商品券・利用券の第1子分を合計しています。国の妊婦のための支援給付（計10万円）や東京都の赤ちゃんファースト（10万円相当〜）など、都県・国の共通給付は含みません。第2子以降で金額が上がる自治体もあります。</p>`),
     });
   }
@@ -638,7 +671,7 @@ function renderRanking(def, all, prefs) {
   return hubShell({ path: `/ranking/${def.slug}/`, title: def.title, h1: def.title, crumbs, items: rows,
     lead: `${esc(asofHoiku)}時点（都県により基準日が異なります）の保育所待機児童数が0人の${rows.length}自治体`,
     desc: `1都3県212市区町村のうち、保育所の待機児童がゼロの${rows.length}自治体の一覧。学童クラブの待機児童数もあわせて確認できます。`,
-    body: section('都県別の一覧', `${groupByPref(rows).map(([p, x]) => `<h3>${esc(p)}（${x.length}自治体）</h3><p class="mlinks">${x.map(r => `<a href="/${r.slug}/">${esc(r.m.name)}</a>${r.m.gakudo > 0 ? `<span class="note">（学童待機${r.m.gakudo}人）</span>` : ''}`).join('')}</p>`).join('')}<p class="note">待機児童ゼロでも、希望の園に入れない「隠れ待機児童」がいる場合があります。地域・年齢別の空き状況は各自治体にご確認ください。</p>`),
+    body: section('都県別の一覧', `${groupByPref(rows).map(([p, x]) => `<h3>${esc(p)}（${x.length}自治体）</h3><p class="mlinks">${x.map(r => `<a href="/${r.slug}/">${esc(r.m.name)}${r.m.gakudo > 0 ? `<small class="sub-n">学童待機${r.m.gakudo}人</small>` : ''}</a>`).join('')}</p>`).join('')}<p class="note">「学童待機◯人」は学童クラブ（放課後児童クラブ）の待機児童数です。待機児童ゼロでも、希望の園に入れない「隠れ待機児童」がいる場合があります。地域・年齢別の空き状況は各自治体にご確認ください。</p>`),
   });
 }
 
