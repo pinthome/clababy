@@ -103,7 +103,16 @@ assert(html.includes('report_form'), '報告フォームクリックのGA計測�
   const dirs = readdirSync(new URL('../public/', import.meta.url), { withFileTypes: true })
     .filter(d => d.isDirectory() && !hubDirs.has(d.name) && existsSync(new URL(`../public/${d.name}/index.html`, import.meta.url)));
   assert(dirs.length === 212, `自治体別ページが212枚ある（実際: ${dirs.length}）`);
-  for (const path of [...Object.values(PREF_SLUG), 'ranking/shussan-kyufu', 'ranking/hoikuryo-mushoka', 'ranking/kyushoku-mushoka', 'ranking/taiki-jido-zero']) {
+  const { SCOPES } = await import('../scripts/build-pages.mjs');
+  const rankingPaths = ['shussan-kyufu', 'hoikuryo-mushoka', 'kyushoku-mushoka', 'taiki-jido-zero']
+    .flatMap(slug => SCOPES.map(sc => `ranking/${slug}${sc.key ? '/' + sc.key : ''}`));
+  const jonan = readFileSync(new URL('../public/ranking/shussan-kyufu/jonan/index.html', import.meta.url), 'utf8');
+  const jonanItems = [...jonan.matchAll(/<li><span class="no">\d+<\/span><span class="nm"><a href="\/([a-z-]+)\/">/g)].map(x => x[1]);
+  assert(jonanItems.length > 0 && jonanItems.every(slug => ['shinagawa-ku', 'meguro-ku', 'ota-ku', 'setagaya-ku'].includes(slug)), `城南ランキングが城南4区だけを含む（${jonanItems.join(',')}）`);
+  assert(jonan.includes('aria-current="page">城南<') && jonan.includes('href="/ranking/shussan-kyufu/joto/"'), '城南ランキングにエリア切り替えタブがある');
+  const tokyoTop = readFileSync(new URL('../public/tokyo/index.html', import.meta.url), 'utf8');
+  assert(tokyoTop.includes('独自給付が多い23区') && !/<ol class="rank">[^]*?八丈町[^]*?<\/ol>/.test(tokyoTop), '東京都ハブの上位は23区から選ぶ（島しょ部を含まない）');
+  for (const path of [...Object.values(PREF_SLUG), ...rankingPaths]) {
     const hub = readFileSync(new URL(`../public/${path}/index.html`, import.meta.url), 'utf8');
     assert(hub.includes(`<link rel="canonical" href="https://clababy.com/${path}/">`) && /<tbody>|class="mlinks"|class="rank"/.test(hub),
       `ハブページ /${path}/ にcanonicalと自治体リンクがある`);
@@ -120,7 +129,7 @@ assert(html.includes('report_form'), '報告フォームクリックのGA計測�
   assert(!hostileLd.includes('<') && !hostileLd.includes('>') && !hostileLd.includes('&') && !hostileLd.includes('\u2028') && !hostileLd.includes('\u2029'),
     'JSON-LDがscript終了タグとHTML制御文字を安全にエスケープする');
   const sitemap = readFileSync(new URL('../public/sitemap.xml', import.meta.url), 'utf8');
-  assert((sitemap.match(/<loc>/g) || []).length === 221, `sitemapにトップ＋ハブ8＋212ページのURLがある（実際: ${(sitemap.match(/<loc>/g) || []).length}）`);
+  assert((sitemap.match(/<loc>/g) || []).length === 1 + 4 + 4 * SCOPES.length + 212, `sitemapにトップ＋都県4＋ランキング（エリア別）＋212ページのURLがある（実際: ${(sitemap.match(/<loc>/g) || []).length}）`);
   assert(sitemap.includes('https://clababy.com/tokyo/') && sitemap.includes('https://clababy.com/ranking/shussan-kyufu/'), 'sitemapにハブページがある');
   assert(sitemap.includes('https://clababy.com/setagaya-ku/'), 'sitemapに世田谷区ページがある');
   assert(built.includes('href="/setagaya-ku/"'), 'トップページのフッターに自治体ページへのリンクが注入されている');

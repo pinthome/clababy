@@ -289,14 +289,45 @@ const MUSHO_SHORT = { first: '第1子から', second: '第2子から', third: '�
 
 const RANKINGS = [
   { slug: 'shussan-kyufu', nav: '出産・誕生の独自給付ランキング',
-    title: '出産・誕生でもらえる独自給付が多い市区町村ランキング【1都3県】' },
+    title: '出産・誕生でもらえる独自給付が多い市区町村ランキング' },
   { slug: 'hoikuryo-mushoka', nav: '0〜2歳の保育料が無償の自治体',
-    title: '0〜2歳の保育料が無償になる市区町村一覧【1都3県】' },
+    title: '0〜2歳の保育料が無償になる市区町村一覧' },
   { slug: 'kyushoku-mushoka', nav: '小中学校の給食費が無償の自治体',
-    title: '小中学校の給食費が無償の市区町村一覧【1都3県】' },
+    title: '小中学校の給食費が無償の市区町村一覧' },
   { slug: 'taiki-jido-zero', nav: '保育所の待機児童ゼロの自治体',
-    title: '保育所の待機児童がゼロの市区町村一覧【1都3県】' },
+    title: '保育所の待機児童がゼロの市区町村一覧' },
 ];
+
+// ランキングの絞り込みエリア。23区の5区分は不動産・住宅情報で一般的な分け方
+// （都心5区／城南／城西／城北／城東）。区名はビルド時にデータと突き合わせて検証する
+export const SCOPES = [
+  { key: '', label: '1都3県', title: '1都3県', group: 0, test: () => true },
+  { key: 'tokyo-23ku', label: '東京23区', title: '東京23区', group: 1, test: r => r.pref === '東京都' && r.m.name.endsWith('区') },
+  { key: 'toshin', label: '都心5区', title: '都心5区', group: 1, wards: ['千代田区', '中央区', '港区', '新宿区', '渋谷区'] },
+  { key: 'jonan', label: '城南', title: '城南エリア', group: 1, wards: ['品川区', '目黒区', '大田区', '世田谷区'] },
+  { key: 'josei', label: '城西', title: '城西エリア', group: 1, wards: ['中野区', '杉並区', '練馬区'] },
+  { key: 'johoku', label: '城北', title: '城北エリア', group: 1, wards: ['文京区', '豊島区', '北区', '板橋区'] },
+  { key: 'joto', label: '城東', title: '城東エリア', group: 1, wards: ['台東区', '墨田区', '江東区', '荒川区', '足立区', '葛飾区', '江戸川区'] },
+  { key: 'tama', label: '多摩（市部）', title: '東京・多摩の市部', group: 2, test: r => r.pref === '東京都' && r.m.name.endsWith('市') },
+  { key: 'tokyo-chouson', label: '町村・島しょ', title: '東京の町村・島しょ', group: 2, test: r => r.pref === '東京都' && /[町村]$/.test(r.m.name) },
+  { key: 'tokyo', label: '東京都すべて', title: '東京都', group: 2, test: r => r.pref === '東京都' },
+  { key: 'kanagawa', label: '神奈川県', title: '神奈川県', group: 3, test: r => r.pref === '神奈川県' },
+  { key: 'saitama', label: '埼玉県', title: '埼玉県', group: 3, test: r => r.pref === '埼玉県' },
+  { key: 'chiba', label: '千葉県', title: '千葉県', group: 3, test: r => r.pref === '千葉県' },
+].map(sc => sc.wards ? { ...sc, test: r => r.pref === '東京都' && sc.wards.includes(r.m.name) } : sc);
+const scopePath = (slug, sc) => `/ranking/${slug}/${sc.key ? sc.key + '/' : ''}`;
+const AREA_NOTE = '23区のエリア区分：都心5区＝千代田・中央・港・新宿・渋谷／城南＝品川・目黒・大田・世田谷／城西＝中野・杉並・練馬／城北＝文京・豊島・北・板橋／城東＝台東・墨田・江東・荒川・足立・葛飾・江戸川';
+
+// エリア切り替えタブ（静的リンク。各エリアが独立したURLを持つので検索結果にも出せる）
+function scopeTabs(def, current) {
+  const groups = [0, 1, 2, 3].map(g => SCOPES.filter(sc => sc.group === g));
+  const themes = `<p class="scope-row themes">${RANKINGS.map(d => d === def
+    ? `<a aria-current="page">${esc(d.nav)}</a>`
+    : `<a href="${scopePath(d.slug, current)}">${esc(d.nav)}</a>`).join('')}</p>`;
+  return `<nav class="scopes" aria-label="テーマとエリアを選ぶ">${themes}${groups.map(list => `<p class="scope-row">${list.map(sc => sc === current
+    ? `<a aria-current="page">${esc(sc.label)}</a>`
+    : `<a href="${scopePath(def.slug, sc)}">${esc(sc.label)}</a>`).join('')}</p>`).join('')}</nav>`;
+}
 
 // 自治体ページ・ハブページ共通のサイト内ナビ（孤立ページを作らないための相互リンク）
 function siteNav() {
@@ -343,6 +374,14 @@ b.m{color:var(--joy);font-variant-numeric:tabular-nums}
 section .mlinks a{background:var(--tint);border-color:transparent}
 .navlinks a:hover,.mlinks a:hover{border-color:var(--ink)}
 .mlinks .sub-n{font-size:11px;color:var(--muted);margin-left:6px}
+.scopes{background:var(--surface);border:1px solid var(--line);border-radius:var(--r);padding:10px 14px;margin:0 0 14px}
+.scope-row{display:flex;flex-wrap:wrap;gap:6px;margin:4px 0}
+.scope-row+.scope-row{border-top:1px dashed var(--line);padding-top:8px}
+.scopes a{display:inline-block;font-size:13px;padding:5px 12px;border-radius:999px;background:var(--tint);color:var(--ink);text-decoration:none;line-height:1.4}
+.scopes a[aria-current]{background:var(--ink);color:#fff;font-weight:700}
+.themes a{background:var(--surface);border:1px solid var(--line)}
+.themes a[aria-current]{background:var(--joy);border-color:var(--joy)}
+.empty{color:var(--muted);text-align:center;padding:14px 0}
 .kpis{display:grid;grid-template-columns:repeat(2,1fr);gap:10px;margin:4px 0 6px}
 .kpi{background:var(--tint);border-radius:14px;padding:12px 14px}
 .kpi .v{font-size:26px;font-weight:700;color:var(--joy);line-height:1.2;font-variant-numeric:tabular-nums}
@@ -604,7 +643,14 @@ function renderPrefHub(pref, conf, rows) {
   const kyu = rows.filter(r => r.m.chuKyushoku === 'all').length;
   const zero = rows.filter(r => r.m.hoiku === 0).length;
   const musho1 = rows.filter(r => r.m.hoikuMusho === 'first').length;
-  const top = [...rows].sort((a, b) => ownFirst(b.m) - ownFirst(a.m)).filter(r => ownFirst(r.m) > 0).slice(0, 5);
+  // 東京都は島しょ部の高額給付が上位を占めるため、ハブでは23区の上位を出し、エリア別ランキングへ誘導する
+  const isTokyo = pref === '東京都';
+  const topPool = isTokyo ? rows.filter(SCOPES.find(sc => sc.key === 'tokyo-23ku').test) : rows;
+  const top = [...topPool].sort((a, b) => ownFirst(b.m) - ownFirst(a.m)).filter(r => ownFirst(r.m) > 0).slice(0, 5);
+  const shussan = RANKINGS[0];
+  const areaLinks = isTokyo
+    ? `<p class="nav-h">エリア別のランキング</p><p class="mlinks">${SCOPES.filter(sc => sc.group === 1 || sc.group === 2).map(sc => `<a href="${scopePath(shussan.slug, sc)}">${esc(sc.label)}</a>`).join('')}</p>`
+    : `<p><a href="${scopePath(shussan.slug, SCOPES.find(sc => sc.key === PREF_SLUG[pref]))}">${esc(pref)}のランキングをすべて見る →</a></p>`;
   const prefList = (conf.prefItems || []).map(i => `<li>${mny(esc(i[0]))}</li>`).join('');
   const desc = `${pref}の全${n}市区町村の子育て支援を一覧で比較。18歳まで医療費負担なしは${iryo18}自治体、小中の給食費無償は${kyu}自治体、保育所の待機児童ゼロは${zero}自治体。医療費・給食費・待機児童・保育料・出産時の独自給付を表でくらべられます。`;
   const table = `<table class="cmp"><thead><tr><th>自治体</th><th>医療費</th><th>給食費</th><th>保育所<br>待機児童</th><th>0〜2歳<br>保育料無償</th><th>独自の出産・<br>誕生給付</th></tr></thead><tbody>${
@@ -623,7 +669,7 @@ function renderPrefHub(pref, conf, rows) {
   [iryo18, '医療費が18歳まで<br>自己負担なし'], [kyu, '小・中学校の<br>給食費が無償'],
   [zero, '保育所の<br>待機児童ゼロ'], [musho1, '0〜2歳の保育料が<br>第1子から無償'],
 ].map(([v, l]) => `<div class="kpi"><div class="v">${v}<small>/ ${n}自治体</small></div><div class="l">${l}</div></div>`).join('')}</div>`)}
-${top.length ? section('出産・誕生時の独自給付が多い自治体（第1子）', `<ol class="rank">${top.map((r, i) => `<li><span class="no">${i + 1}</span><span class="nm"><a href="/${r.slug}/">${esc(r.m.name)}</a></span><span class="amt">${man(ownFirst(r.m))}</span></li>`).join('')}</ol><p><a href="/ranking/shussan-kyufu/">1都3県のランキングを見る →</a></p>`) : ''}
+${top.length ? section(`出産・誕生時の独自給付が多い${isTokyo ? '23区' : '自治体'}（第1子）`, `<ol class="rank">${top.map((r, i) => `<li><span class="no">${i + 1}</span><span class="nm"><a href="/${r.slug}/">${esc(r.m.name)}</a></span><span class="amt">${man(ownFirst(r.m))}</span></li>`).join('')}</ol>${areaLinks}`) : ''}
 ${section(`${pref}の全${n}自治体の比較表`, `${table}<p class="note">赤字は手厚い項目です。自治体名をタップすると、その自治体の制度の詳細ページを開きます。「独自の出産・誕生給付」は自治体独自の現金・ポイント・商品券等の合計で、国・都県の共通給付は含みません。</p>`)}
 ${section(`${pref}の共通制度（全自治体で利用可）`, prefList ? `<ul>${prefList}</ul>` : '')}`,
   });
@@ -632,47 +678,59 @@ ${section(`${pref}の共通制度（全自治体で利用可）`, prefList ? `<u
 const groupByPref = rows => Object.keys(PREF_SLUG).map(p => [p, rows.filter(r => r.pref === p)]).filter(([, rs]) => rs.length);
 const linkList = rs => `<p class="mlinks">${rs.map(r => `<a href="/${r.slug}/">${esc(r.m.name)}</a>`).join('')}</p>`;
 
-function renderRanking(def, all, prefs) {
+function renderRanking(def, all, prefs, sc) {
+  const pool = all.filter(sc.test);
+  const where = sc.key ? sc.title : '1都3県';
+  const whereFull = sc.key ? `${sc.title}（${pool.length}自治体）` : '東京・神奈川・埼玉・千葉の212市区町村';
+  const title = `${def.title}【${where}】`;
+  const path = scopePath(def.slug, sc);
+  const crumbs = sc.key ? [[def.nav, `/ranking/${def.slug}/`], [where, path]] : [[def.nav, path]];
+  const tabs = scopeTabs(def, sc);
+  const areaNote = sc.group === 1 ? `<p class="note">${AREA_NOTE}</p>` : '';
+  const empty = msg => `<p class="empty">${msg}</p>`;
+  const page = (items, lead, desc, body) => hubShell({ path, title, h1: title, crumbs, items, lead, desc, body: tabs + body + areaNote });
   const asofHoiku = prefs['東京都']?.asof?.hoiku || '';
-  const crumbs = [[def.nav, `/ranking/${def.slug}/`]];
+  // 1つの都県内だけを見ているときは都県見出しを省く
+  const grouped = (rs, render) => {
+    const g = groupByPref(rs);
+    return g.length === 1 && sc.key ? render(g[0][1]) : g.map(([p, x]) => `<h3>${esc(p)}（${x.length}自治体）</h3>${render(x)}`).join('');
+  };
+
   if (def.slug === 'shussan-kyufu') {
-    const rows = all.filter(r => ownFirst(r.m) > 0).sort((a, b) => ownFirst(b.m) - ownFirst(a.m) || a.m.yomi.localeCompare(b.m.yomi, 'ja'));
+    const rows = pool.filter(r => ownFirst(r.m) > 0).sort((a, b) => ownFirst(b.m) - ownFirst(a.m) || a.m.yomi.localeCompare(b.m.yomi, 'ja'));
     let rank = 0, prev = null;
-    const trs = rows.map((r, i) => { const v = ownFirst(r.m); if (v !== prev) { rank = i + 1; prev = v; }
-      return `<li><span class="no">${rank}</span><span class="nm"><a href="/${r.slug}/">${esc(r.m.name)}</a><small>${esc(r.pref)}｜${[...r.m.birth, ...r.m.bday].filter(b => b.amounts[0] > 0).map(b => esc(b.label)).join('、')}</small></span><span class="amt">${man(v)}</span></li>`; }).join('');
+    const lis = rows.map((r, i) => { const v = ownFirst(r.m); if (v !== prev) { rank = i + 1; prev = v; }
+      return `<li><span class="no">${rank}</span><span class="nm"><a href="/${r.slug}/">${esc(r.m.name)}</a><small>${sc.group === 1 ? '' : esc(r.pref) + '｜'}${[...r.m.birth, ...r.m.bday].filter(b => b.amounts[0] > 0).map(b => esc(b.label)).join('、')}</small></span><span class="amt">${man(v)}</span></li>`; }).join('');
+    const none = pool.filter(r => !ownFirst(r.m));
     const t = rows.slice(0, 3).map(r => `${r.m.name}（${man(ownFirst(r.m))}）`).join('、');
-    return hubShell({ path: `/ranking/${def.slug}/`, title: def.title, h1: def.title, crumbs, items: rows,
-      lead: '東京・神奈川・埼玉・千葉の212市区町村から、自治体独自の給付がある' + rows.length + '自治体を比較',
-      desc: `1都3県212市区町村のうち、出産・誕生時に自治体独自の給付がある${rows.length}自治体を金額順にランキング。上位は${t}。国・都県の共通給付を除いた、第1子の場合の合計額です。`,
-      body: section('ランキング（第1子の場合）', `<ol class="rank">${trs}</ol>
-<p class="note">出産祝い金・出産費助成・誕生日の給付など、自治体独自の現金・ポイント・商品券・利用券の第1子分を合計しています。国の妊婦のための支援給付（計10万円）や東京都の赤ちゃんファースト（10万円相当〜）など、都県・国の共通給付は含みません。第2子以降で金額が上がる自治体もあります。</p>`),
-    });
+    return page(rows, `${esc(whereFull)}のうち、自治体独自の給付がある${rows.length}自治体を比較`,
+      `${where}の市区町村のうち、出産・誕生時に自治体独自の給付がある${rows.length}自治体を金額順にランキング。${t ? `上位は${t}。` : ''}国・都県の共通給付を除いた、第1子の場合の合計額です。`,
+      section('ランキング（第1子の場合）', `${rows.length ? `<ol class="rank">${lis}</ol>` : empty('このエリアには独自給付のある自治体がありません')}
+${none.length && sc.key ? `<p class="note">独自給付なし：${none.map(r => `<a href="/${r.slug}/">${esc(r.m.name)}</a>`).join('、')}</p>` : ''}
+<p class="note">出産祝い金・出産費助成・誕生日の給付など、自治体独自の現金・ポイント・商品券・利用券の第1子分を合計しています。国の妊婦のための支援給付（計10万円）や東京都の赤ちゃんファースト（10万円相当〜）など、都県・国の共通給付は含みません。第2子以降で金額が上がる自治体もあります。</p>`));
   }
   if (def.slug === 'hoikuryo-mushoka') {
-    const by = k => all.filter(r => r.m.hoikuMusho === k);
-    const f = by('first'), s2 = by('second'), s3 = by('third');
-    const block = (label, rs) => rs.length ? `<h3>${label}（${rs.length}自治体）</h3>${groupByPref(rs).map(([p, x]) => `<p class="nav-h">${esc(p)}（${x.length}）</p>${linkList(x)}`).join('')}` : '';
-    return hubShell({ path: `/ranking/${def.slug}/`, title: def.title, h1: def.title, crumbs, items: [...f, ...s2, ...s3],
-      lead: '認可保育所の0〜2歳児クラスの保育料（3〜5歳は国の制度で全国無償）',
-      desc: `0〜2歳の認可保育所の保育料を無償化している1都3県の市区町村一覧。第1子から無償は${f.length}自治体、第2子からは${s2.length}自治体、第3子以降は${s3.length}自治体。東京都は都の制度で原則第1子から無償です。`,
-      body: section('無償化の対象別の一覧', `${block('第1子から無償', f)}${block('第2子から無償', s2)}${block('第3子以降を無償', s3)}<p class="note">東京都は令和7年9月から都の制度で0〜2歳の第1子の保育料を無償化しています。認可外保育施設や所得による条件など、詳細は各自治体のページと公式サイトをご確認ください。</p>`),
-    });
+    const by = k => pool.filter(r => r.m.hoikuMusho === k);
+    const f = by('first'), s2 = by('second'), s3 = by('third'), no = by('none');
+    const block = (label, rs) => rs.length ? `<h3>${label}（${rs.length}自治体）</h3>${groupByPref(rs).map(([p, x]) => `${sc.key && groupByPref(rs).length === 1 ? '' : `<p class="nav-h">${esc(p)}（${x.length}）</p>`}${linkList(x)}`).join('')}` : '';
+    return page([...f, ...s2, ...s3], `${esc(whereFull)}の、認可保育所0〜2歳児クラスの保育料（3〜5歳は国の制度で全国無償）`,
+      `${where}で0〜2歳の認可保育所の保育料を無償化している市区町村の一覧。第1子から無償は${f.length}自治体、第2子からは${s2.length}自治体、第3子以降は${s3.length}自治体。`,
+      section('無償化の対象別の一覧', `${block('第1子から無償', f)}${block('第2子から無償', s2)}${block('第3子以降を無償', s3)}${f.length + s2.length + s3.length ? '' : empty('このエリアには独自に無償化している自治体がありません')}${no.length && sc.key ? `<p class="note">独自の無償化なし：${no.map(r => `<a href="/${r.slug}/">${esc(r.m.name)}</a>`).join('、')}</p>` : ''}<p class="note">東京都は令和7年9月から都の制度で0〜2歳の第1子の保育料を無償化しています。認可外保育施設や所得による条件など、詳細は各自治体のページと公式サイトをご確認ください。</p>`));
   }
   if (def.slug === 'kyushoku-mushoka') {
-    const rows = all.filter(r => r.m.chuKyushoku === 'all');
-    return hubShell({ path: `/ranking/${def.slug}/`, title: def.title, h1: def.title, crumbs, items: rows,
-      lead: `小学校・中学校の両方で学校給食費が無償（実質無償を含む）の${rows.length}自治体`,
-      desc: `1都3県212市区町村のうち、小学校・中学校の給食費がどちらも無償の${rows.length}自治体の一覧。小学校は国の制度で実質無償化が進む一方、中学校の無償化は自治体ごとに差があります。`,
-      body: section('都県別の一覧', `${groupByPref(rows).map(([p, x]) => `<h3>${esc(p)}（${x.length}自治体）</h3>${linkList(x)}`).join('')}<p class="note">時限措置（年度限定）の自治体を含みます。中学校が一部補助や第3子以降のみの自治体は含みません。各自治体のページで詳細をご確認ください。</p>`),
-    });
+    const rows = pool.filter(r => r.m.chuKyushoku === 'all');
+    const rest = pool.filter(r => r.m.chuKyushoku !== 'all');
+    return page(rows, `${esc(whereFull)}のうち、小学校・中学校の両方で学校給食費が無償（実質無償を含む）の${rows.length}自治体`,
+      `${where}の市区町村のうち、小学校・中学校の給食費がどちらも無償の${rows.length}自治体の一覧。小学校は国の制度で実質無償化が進む一方、中学校の無償化は自治体ごとに差があります。`,
+      section(sc.key ? '一覧' : '都県別の一覧', `${rows.length ? grouped(rows, linkList) : empty('このエリアには小中とも無償の自治体がありません')}${rest.length && sc.key ? `<h3>中学校は一部補助など（${rest.length}自治体）</h3><p class="mlinks">${rest.map(r => `<a href="/${r.slug}/">${esc(r.m.name)}<small class="sub-n">${esc(r.m.kyushokuChip)}</small></a>`).join('')}</p>` : ''}<p class="note">時限措置（年度限定）の自治体を含みます。中学校が一部補助や第3子以降のみの自治体は含みません。各自治体のページで詳細をご確認ください。</p>`));
   }
   // taiki-jido-zero
-  const rows = all.filter(r => r.m.hoiku === 0);
-  return hubShell({ path: `/ranking/${def.slug}/`, title: def.title, h1: def.title, crumbs, items: rows,
-    lead: `${esc(asofHoiku)}時点（都県により基準日が異なります）の保育所待機児童数が0人の${rows.length}自治体`,
-    desc: `1都3県212市区町村のうち、保育所の待機児童がゼロの${rows.length}自治体の一覧。学童クラブの待機児童数もあわせて確認できます。`,
-    body: section('都県別の一覧', `${groupByPref(rows).map(([p, x]) => `<h3>${esc(p)}（${x.length}自治体）</h3><p class="mlinks">${x.map(r => `<a href="/${r.slug}/">${esc(r.m.name)}${r.m.gakudo > 0 ? `<small class="sub-n">学童待機${r.m.gakudo}人</small>` : ''}</a>`).join('')}</p>`).join('')}<p class="note">「学童待機◯人」は学童クラブ（放課後児童クラブ）の待機児童数です。待機児童ゼロでも、希望の園に入れない「隠れ待機児童」がいる場合があります。地域・年齢別の空き状況は各自治体にご確認ください。</p>`),
-  });
+  const rows = pool.filter(r => r.m.hoiku === 0);
+  const rest = pool.filter(r => r.m.hoiku > 0).sort((a, b) => a.m.hoiku - b.m.hoiku);
+  const chip = r => `<a href="/${r.slug}/">${esc(r.m.name)}${r.m.gakudo > 0 ? `<small class="sub-n">学童待機${r.m.gakudo}人</small>` : ''}</a>`;
+  return page(rows, `${esc(asofHoiku)}時点（都県により基準日が異なります）。${esc(whereFull)}のうち保育所待機児童数が0人の${rows.length}自治体`,
+    `${where}の市区町村のうち、保育所の待機児童がゼロの${rows.length}自治体の一覧。学童クラブの待機児童数もあわせて確認できます。`,
+    section(sc.key ? '一覧' : '都県別の一覧', `${rows.length ? grouped(rows, x => `<p class="mlinks">${x.map(chip).join('')}</p>`) : empty('このエリアには待機児童ゼロの自治体がありません')}${rest.length && sc.key ? `<h3>待機児童がいる自治体（少ない順）</h3><p class="mlinks">${rest.map(r => `<a href="/${r.slug}/">${esc(r.m.name)}<small class="sub-n">${r.m.hoiku}人</small></a>`).join('')}</p>` : ''}<p class="note">「学童待機◯人」は学童クラブ（放課後児童クラブ）の待機児童数です。待機児童ゼロでも、希望の園に入れない「隠れ待機児童」がいる場合があります。地域・年齢別の空き状況は各自治体にご確認ください。</p>`));
 }
 
 // ---- 生成 ----
@@ -735,9 +793,18 @@ for (const [pref, conf] of Object.entries(prefs)) {
   write(`${PREF_SLUG[pref]}/`, renderPrefHub(pref, conf, rows));
   hubEntries.push(sm(`/${PREF_SLUG[pref]}/`, newest(rows), '0.8'));
 }
+for (const sc of SCOPES.filter(x => x.wards)) {
+  const missing = sc.wards.filter(w => !all.some(r => r.pref === '東京都' && r.m.name === w));
+  if (missing.length) throw new Error(`エリア定義の区名がデータにありません: ${sc.label} → ${missing.join(',')}`);
+}
+const wardSets = SCOPES.filter(x => x.wards).flatMap(x => x.wards);
+if (new Set(wardSets).size !== 23 || wardSets.length !== 23) throw new Error('23区のエリア区分が重複・欠落しています');
 for (const def of RANKINGS) {
-  write(`ranking/${def.slug}/`, renderRanking(def, all, prefs));
-  hubEntries.push(sm(`/ranking/${def.slug}/`, newest(all), '0.8'));
+  for (const sc of SCOPES) {
+    const path = scopePath(def.slug, sc);
+    write(path.slice(1), renderRanking(def, all, prefs, sc));
+    hubEntries.push(sm(path, newest(all.filter(sc.test)), sc.key ? '0.6' : '0.8'));
+  }
 }
 
 // sitemap.xml
