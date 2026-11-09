@@ -136,8 +136,11 @@ assert(/object-src 'none'/.test(headers), "CSPにobject-src 'none'がある");
 assert(/Permissions-Policy:/.test(headers), 'Permissions-Policyヘッダーがある');
 {
   const robots = readFileSync(new URL('../public/robots.txt', import.meta.url), 'utf8');
-  for (const bot of ['GPTBot', 'ClaudeBot', 'CCBot', 'PerplexityBot', 'Bytespider', 'Google-Extended', 'Applebot-Extended']) {
+  for (const bot of ['GPTBot', 'ClaudeBot', 'CCBot', 'Bytespider', 'Google-Extended', 'Applebot-Extended']) {
     assert(new RegExp(`User-agent: ${bot}\\nDisallow: /`).test(robots), `robots.txt: ${bot} を拒否している`);
+  }
+  for (const bot of ['OAI-SearchBot', 'ChatGPT-User', 'Claude-SearchBot', 'Claude-User', 'PerplexityBot', 'Perplexity-User']) {
+    assert(!new RegExp(`User-agent: ${bot}\\nDisallow: /\\n`).test(robots) && robots.includes(`User-agent: ${bot}\n`), `robots.txt: AI検索用 ${bot} を許可している`);
   }
   assert(robots.includes('Disallow: /api/'), 'robots.txt: /api/ をクロール禁止');
 }

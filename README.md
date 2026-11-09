@@ -45,6 +45,6 @@ npm run deploy:production # productionへ本番デプロイ
 - **CSP**: 配信用JSは `public/app.js` と `public/analytics.js` へ外部化し、`public/_headers` の `script-src` で同一オリジン・Google Tag Manager・Cloudflare Web Analyticsだけを許可する。許可先を追加するときはCSPとスモークテストを同時に更新し、本番dry-run後に確認する。
 - Cloudflare Web Analytics（自動計測）は `https://static.cloudflareinsights.com` を許可済み。ダッシュボード側の配信方式を変更した場合は、ブラウザのCSP違反と計測状況を確認する。
 - **開発依存の脆弱性対策**: `wrangler@4.151.3 → miniflare` が使う `undici@7.29.1` の既知問題（7.30.1未満）を避けるため、`overrides` で同一メジャーの修正版 `undici@7.30.1` を固定している（2026-11時点）。miniflare側が7.30.1以降へ更新されたらoverrideを外し、`npm run check` で再確認する。
-- **AIクローラー対策**: robots.txt（助言）と Worker の UA ブロック（強制・`src/worker.js` の `AI_BOT_UA`）の二段構え。新しいAIボットが現れたら両方に追記する。
+- **AIクローラー対策**: robots.txt（助言）と Worker の UA ブロック（強制・`src/worker.js` の `AI_BOT_UA`）の二段構え。**学習用は拒否・AI検索用は許可**（2026-11〜。ChatGPT検索・Claude・Perplexity等から出典として流入させるため）。新しいAIボットが現れたら用途を確認し、学習用なら両方に追記する。Google-Extended は学習とGeminiアプリの引用が同じトークンのため拒否のまま（Google検索のAI Overviewsには影響しない）。
 - **GA4のボット混入対策**: UAを詐称してJSを実行するボットは `AI_BOT_UA` をすり抜け、GA4の数値を汚す（2026-07の28日間で英語ユーザー48人中25人がAWS/GCPのデータセンター都市＝Ashburn・Council Bluffs・Boardman・Amsterdam だった）。対策として `src/worker.js` の `DATACENTER_ASN` に該当する `request.cf.asn` からのHTMLアクセスには、HTMLRewriterで `<html data-no-track="true">` を付与し、`analytics.js` の初期化を止める。CSPに反するインラインscriptは注入しない。**アクセス自体は403にしないこと** — VPN経由の実ユーザーが同じASNになるため、遮断すると正規の閲覧を巻き込む。目的は遮断ではなく計測の汚染防止。
 - 保育所待機児童数は都県で公表時期が異なるため基準年度が混在する（神奈川=令和8年4月1日、他は大半が令和7年4月1日）。毎年8〜9月に各都県の新年度値が出揃ったら更新する。

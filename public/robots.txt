@@ -1,4 +1,7 @@
-# 検索エンジンのクロールは許可。AI学習・スクレイピング用ボットは拒否。
+# 検索エンジンとAI検索（ChatGPT検索・Claude・Perplexity等の検索/回答用ボット）のクロールは許可。
+# AI学習・スクレイピング用ボットは拒否。
+# 注: Google-Extended を拒否しているため、Geminiアプリでの引用（グラウンディング）は対象外。
+#     Google検索のAI Overviews / AIモードは Googlebot で処理されるため影響しない。
 User-agent: GPTBot
 Disallow: /
 
@@ -23,9 +26,6 @@ Disallow: /
 User-agent: meta-externalagent
 Disallow: /
 
-User-agent: PerplexityBot
-Disallow: /
-
 User-agent: Diffbot
 Disallow: /
 
@@ -41,25 +41,13 @@ Disallow: /
 User-agent: AI2Bot
 Disallow: /
 
-User-agent: DuckAssistBot
-Disallow: /
-
 User-agent: Amazonbot
-Disallow: /
-
-User-agent: meta-externalfetcher
 Disallow: /
 
 User-agent: Google-CloudVertexBot
 Disallow: /
 
 User-agent: FirecrawlAgent
-Disallow: /
-
-User-agent: MistralAI-User
-Disallow: /
-
-User-agent: YouBot
 Disallow: /
 
 User-agent: TikTokSpider
@@ -76,6 +64,14 @@ Disallow: /
 
 User-agent: SBIntuitionsBot
 Disallow: /
+
+User-agent: OAI-SearchBot
+User-agent: ChatGPT-User
+User-agent: Claude-SearchBot
+User-agent: Claude-User
+User-agent: PerplexityBot
+User-agent: Perplexity-User
+Disallow: /api/
 
 User-agent: *
 Disallow: /api/

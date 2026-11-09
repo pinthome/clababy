@@ -11,8 +11,13 @@ const ALLOWED_ORIGINS = ['https://clababy.com'];
 const STANDARD_METHODS = ['GET', 'HEAD', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'];
 
 // AI学習・スクレイピング用クローラーはUAレベルでブロック（robots.txtは助言に過ぎないため強制する）。
+// AI検索・回答で出典として紹介してもらうための検索用ボットは通す（集客経路）:
+//   OAI-SearchBot / ChatGPT-User（ChatGPT検索）、Claude-SearchBot / Claude-User（Claude）、
+//   PerplexityBot / Perplexity-User、DuckAssistBot、MistralAI-User、YouBot、meta-externalfetcher
+// 学習用（GPTBot・ClaudeBot等）と、用途が学習と分けられていないもの（Amazonbot等）は拒否を続ける。
 // Google-Extended / Applebot-Extended はUAを持たないrobots.txt専用トークンなのでここには含めない。
-const AI_BOT_UA = /GPTBot|OAI-SearchBot|ChatGPT-User|ClaudeBot|Claude-Web|Claude-User|anthropic-ai|CCBot|Bytespider|meta-externalagent|meta-externalfetcher|FacebookBot|PerplexityBot|Perplexity-User|Diffbot|omgili|cohere-ai|AI2Bot|ImagesiftBot|Timpibot|DuckAssistBot|PanguBot|SemrushBot-OCOB|Amazonbot|Google-CloudVertexBot|FirecrawlAgent|MistralAI-User|YouBot|TikTokSpider|Webzio-Extended|img2dataset|VelenPublicWebCrawler|SBIntuitionsBot|NovaAct|ProRataInc/i;
+// 注意: Claude-SearchBot は "ClaudeBot" に一致しないこと（正規表現を広げるときは要確認）。
+const AI_BOT_UA = /GPTBot|ClaudeBot|Claude-Web|anthropic-ai|CCBot|Bytespider|meta-externalagent|FacebookBot|Diffbot|omgili|cohere-ai|AI2Bot|ImagesiftBot|Timpibot|PanguBot|SemrushBot-OCOB|Amazonbot|Google-CloudVertexBot|FirecrawlAgent|TikTokSpider|Webzio-Extended|img2dataset|VelenPublicWebCrawler|SBIntuitionsBot|NovaAct|ProRataInc/i;
 
 // クラウド/データセンター由来のASN。ここからのアクセスはGA4の計測だけ止める（アクセス自体は通す）。
 // 実ユーザーがVPN経由で来る場合も同じASNになるため、403にすると正規の閲覧を巻き込む。
