@@ -98,18 +98,30 @@ assert(html.includes('report_form'), '報告フォームクリックのGA計測�
 // ---- 自治体別ページ（scripts/build-pages.mjs） ----
 {
   const { readdirSync, existsSync } = await import('node:fs');
+  const { PREF_SLUG } = await import('../scripts/build-pages.mjs');
+  const hubDirs = new Set([...Object.values(PREF_SLUG), 'img', 'ranking']);
   const dirs = readdirSync(new URL('../public/', import.meta.url), { withFileTypes: true })
-    .filter(d => d.isDirectory() && d.name !== 'img' && existsSync(new URL(`../public/${d.name}/index.html`, import.meta.url)));
+    .filter(d => d.isDirectory() && !hubDirs.has(d.name) && existsSync(new URL(`../public/${d.name}/index.html`, import.meta.url)));
   assert(dirs.length === 212, `自治体別ページが212枚ある（実際: ${dirs.length}）`);
+  for (const path of [...Object.values(PREF_SLUG), 'ranking/shussan-kyufu', 'ranking/hoikuryo-mushoka', 'ranking/kyushoku-mushoka', 'ranking/taiki-jido-zero']) {
+    const hub = readFileSync(new URL(`../public/${path}/index.html`, import.meta.url), 'utf8');
+    assert(hub.includes(`<link rel="canonical" href="https://clababy.com/${path}/">`) && /<tbody>|class="mlinks"/.test(hub),
+      `ハブページ /${path}/ にcanonicalと自治体リンクがある`);
+  }
   const setagayaPage = readFileSync(new URL('../public/setagaya-ku/index.html', import.meta.url), 'utf8');
   assert(setagayaPage.includes('世田谷区の子育て支援制度まとめ'), '世田谷区ページにタイトルがある');
   assert(setagayaPage.includes('<link rel="canonical" href="https://clababy.com/setagaya-ku/">'), '世田谷区ページにcanonicalがある');
   assert(setagayaPage.includes('バースデーサポート'), '世田谷区ページに独自給付がある');
+  assert(setagayaPage.includes('"@type":"FAQPage"') && setagayaPage.includes('世田谷区の子ども医療費は何歳まで助成されますか？'), '世田谷区ページにFAQ（本文＋構造化データ）がある');
+  assert(setagayaPage.includes('href="/tokyo/"') && setagayaPage.includes('href="/meguro-ku/"'), '世田谷区ページから都ハブと同エリアの自治体へリンクしている');
+  const tokyoHub = readFileSync(new URL('../public/tokyo/index.html', import.meta.url), 'utf8');
+  assert((tokyoHub.match(/<tr><th><a href="\/[a-z-]+\/">/g) || []).length === prefs['東京都'].munis.length, '東京都ハブの比較表に全区市町村の行がある');
   const hostileLd = serializeJsonLd({ name: '</script><img src=x onerror=alert(1)>', text: '&\u2028\u2029' });
   assert(!hostileLd.includes('<') && !hostileLd.includes('>') && !hostileLd.includes('&') && !hostileLd.includes('\u2028') && !hostileLd.includes('\u2029'),
     'JSON-LDがscript終了タグとHTML制御文字を安全にエスケープする');
   const sitemap = readFileSync(new URL('../public/sitemap.xml', import.meta.url), 'utf8');
-  assert((sitemap.match(/<loc>/g) || []).length === 213, `sitemapにトップ＋212ページのURLがある（実際: ${(sitemap.match(/<loc>/g) || []).length}）`);
+  assert((sitemap.match(/<loc>/g) || []).length === 221, `sitemapにトップ＋ハブ8＋212ページのURLがある（実際: ${(sitemap.match(/<loc>/g) || []).length}）`);
+  assert(sitemap.includes('https://clababy.com/tokyo/') && sitemap.includes('https://clababy.com/ranking/shussan-kyufu/'), 'sitemapにハブページがある');
   assert(sitemap.includes('https://clababy.com/setagaya-ku/'), 'sitemapに世田谷区ページがある');
   assert(built.includes('href="/setagaya-ku/"'), 'トップページのフッターに自治体ページへのリンクが注入されている');
 }
