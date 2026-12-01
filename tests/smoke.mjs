@@ -72,7 +72,7 @@ assert(html.includes('</body>') && html.includes('</html>'), 'body/htmlが閉じ
   const kyonan = all.find(d => d.name === '鋸南町');
   assert(kyonan && /18歳|高/.test(kyonan.iryoChip), '鋸南町の医療費が高校生（18歳年度末）まで拡大済み');
   const noda = all.find(d => d.name === '野田市');
-  assert(noda && noda.iryoChip.includes('500円'), '野田市のチップが基準日時点の500円/回になっている');
+  assert(noda && noda.iryoChip.includes('300円') && !noda.iryoChip.includes('500円'), '野田市のチップが令和8年8月改定後の300円/回になっている');
   const shibayama = all.find(d => d.name === '芝山町');
   assert(shibayama && shibayama.iryoChip.includes('300円') && shibayama.iryo.includes('300円'), '芝山町の自己負担が300円になっている');
 
