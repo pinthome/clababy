@@ -1,12 +1,22 @@
 // Workerテスト: fetchハンドラを直接実行し、リダイレクトとAssets委譲を検証
 import worker, { isDatacenter } from '../src/worker.js';
 
-// HTMLRewriterはWorkers専用グローバル。Node実行では最小スタブで「変換したか」だけ見る。
+// HTMLRewriterはWorkers専用グローバル。Node実行では属性付与を再現する。
 // worker.js は fetch 内でしか参照しないので、import後に生やせば間に合う
 globalThis.HTMLRewriter = class {
-  constructor() { this.selectors = []; }
-  on(sel) { this.selectors.push(sel); return this; }
-  transform(res) { res.transformedBy = this.selectors; return res; }
+  constructor() { this.handlers = []; }
+  on(sel, handler) { this.handlers.push({ sel, handler }); return this; }
+  transform(res) {
+    res.transformedBy = this.handlers.map(({ sel }) => sel);
+    res.rewrittenAttributes = {};
+    for (const { handler } of this.handlers) {
+      handler.element?.({
+        setAttribute: (name, value) => { res.rewrittenAttributes[name] = value; },
+        prepend: () => { throw new Error('インラインスクリプトを注入しないでください'); },
+      });
+    }
+    return res;
+  }
 };
 
 let failed = 0;
@@ -48,6 +58,13 @@ const makeEnv = dev => {
   assert(res.status === 200 && calls.length === 1, 'DEV時: httpでもリダイレクトせずAssetsに委譲する');
 }
 
+// DEVは文字列 "true" だけを有効とし、"false"やboolean trueで本番振る舞いを変えない
+for (const dev of ['false', true, false, '1']) {
+  const { env, calls } = makeEnv(dev);
+  const res = await worker.fetch(new Request('http://clababy.com/'), env);
+  assert(res.status === 301 && calls.length === 0, `DEV=${JSON.stringify(dev)}: httpをhttpsへリダイレクトする`);
+}
+
 // localhost/127.0.0.1のhttpはDEVフラグなしでもリダイレクトしない
 for (const host of ['localhost:8787', '127.0.0.1:8787']) {
   const { env, calls } = makeEnv();
@@ -73,13 +90,16 @@ for (const host of ['localhost:8787', '127.0.0.1:8787']) {
 }
 
 // ---- AIクローラーのUAブロック ----
-for (const ua of ['GPTBot/1.0 (+https://openai.com/gptbot)', 'Mozilla/5.0 AppleWebKit compatible; ClaudeBot/1.0', 'CCBot/2.0', 'PerplexityBot/1.0', 'Bytespider']) {
+for (const ua of ['GPTBot/1.0 (+https://openai.com/gptbot)', 'Mozilla/5.0 AppleWebKit compatible; ClaudeBot/1.0', 'CCBot/2.0', 'Bytespider', 'Amazonbot/0.1']) {
   const { env, calls } = makeEnv();
   const res = await worker.fetch(new Request('https://clababy.com/', { headers: { 'user-agent': ua } }), env);
   assert(res.status === 403 && calls.length === 0, `AIボット拒否: ${ua.split('/')[0]} は403`);
 }
-// 通常ブラウザ・検索エンジンは通す
-for (const ua of ['Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X) AppleWebKit/605.1.15', 'Mozilla/5.0 (compatible; Googlebot/2.1; +http://www.google.com/bot.html)', 'Mozilla/5.0 (compatible; bingbot/2.0)']) {
+// 通常ブラウザ・検索エンジン・AI検索用ボットは通す
+for (const ua of ['Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X) AppleWebKit/605.1.15', 'Mozilla/5.0 (compatible; Googlebot/2.1; +http://www.google.com/bot.html)', 'Mozilla/5.0 (compatible; bingbot/2.0)',
+  'Mozilla/5.0 AppleWebKit/537.36 (KHTML, like Gecko; compatible; OAI-SearchBot/1.0; +https://openai.com/searchbot)', 'Mozilla/5.0 AppleWebKit/537.36 (KHTML, like Gecko); compatible; ChatGPT-User/1.0; +https://openai.com/bot',
+  'Mozilla/5.0 AppleWebKit/537.36 (KHTML, like Gecko; compatible; Claude-SearchBot/1.0; +Claude-SearchBot@anthropic.com)', 'Mozilla/5.0 AppleWebKit/537.36 (KHTML, like Gecko; compatible; Claude-User/1.0; +Claude-User@anthropic.com)',
+  'Mozilla/5.0 AppleWebKit/537.36 (KHTML, like Gecko; compatible; PerplexityBot/1.0; +https://perplexity.ai/perplexitybot)', 'Mozilla/5.0 AppleWebKit/537.36 (KHTML, like Gecko; compatible; Perplexity-User/1.0; +https://perplexity.ai/perplexity-user)']) {
   const { env, calls } = makeEnv();
   const res = await worker.fetch(new Request('https://clababy.com/', { headers: { 'user-agent': ua } }), env);
   assert(res.status === 200 && calls.length === 1, `通常UA許可: ${ua.slice(0, 40)}...`);
@@ -99,10 +119,11 @@ for (const [asn, want, label] of [[16509, true, 'AWS'], [15169, true, 'Google Cl
 }
 assert(isDatacenter(new Request('https://clababy.com/')) === false, 'ASN判定: cf無し（wrangler dev・テスト）は計測する');
 
-// データセンター＋HTML → __NOTRACK を注入するためhead要素を変換する
+// データセンター＋HTML → インラインscriptではなくhtml属性を付与する
 {
   const res = await worker.fetch(withAsn('https://clababy.com/', 16509), makeHtmlEnv());
-  assert(res.transformedBy?.includes('head'), 'データセンター＋HTML: head を変換して __NOTRACK を注入');
+  assert(res.transformedBy?.includes('html'), 'データセンター＋HTML: html要素を変換');
+  assert(res.rewrittenAttributes?.['data-no-track'] === 'true', 'データセンター＋HTML: data-no-track属性を付与');
 }
 // 通常ISP＋HTML → 変換せずそのまま返す（実ユーザーは計測する）
 {
@@ -139,6 +160,24 @@ const API = 'https://clababy.com/api/prefs';
   assert(calls.length === 0, 'API: Assetsに委譲しない');
 }
 
+// HEADはGETと同じヘッダーを返し、ボディは返さない
+{
+  const { env, calls } = makeEnv();
+  const res = await worker.fetch(new Request(API, { method: 'HEAD', headers: { 'sec-fetch-site': 'same-origin' } }), env);
+  assert(res.status === 200 && await res.text() === '', 'API: HEADは200＋空ボディ');
+  assert(res.headers.get('content-type') === 'application/json; charset=utf-8', 'API: HEADはJSONのcontent-typeを返す');
+  assert(calls.length === 0, 'API: HEADはAssetsに委譲しない');
+}
+
+// GET/HEAD以外は同一オリジンでも405＋Allowを返す
+for (const method of ['POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS']) {
+  const { env, calls } = makeEnv();
+  const res = await worker.fetch(new Request(API, { method, headers: { 'sec-fetch-site': 'same-origin' } }), env);
+  assert(res.status === 405, `API: ${method}は405`);
+  assert(res.headers.get('allow') === 'GET, HEAD', `API: ${method}はAllow: GET, HEADを返す`);
+  assert(calls.length === 0, `API: ${method}はAssetsに委譲しない`);
+}
+
 // Sec-Fetch-Siteなし＋自サイトReferer → 200（旧ブラウザ向けフォールバック）
 {
   const { env } = makeEnv();
@@ -172,6 +211,25 @@ const API = 'https://clababy.com/api/prefs';
   const { env } = makeEnv('true');
   const res = await worker.fetch(new Request('http://localhost:8787/api/prefs'), env);
   assert(res.status === 200, `API: DEV時はRefererなしでも200（実際: ${res.status}）`);
+}
+
+// 未処理例外は汎用500に変換し、URL・クエリ・例外文言はログに含めない
+{
+  const logs = [];
+  const originalError = console.error;
+  console.error = value => logs.push(String(value));
+  try {
+    const env = { ASSETS: { fetch: () => Promise.reject(new Error('SECRET_SHOULD_NOT_LEAK')) } };
+    const res = await worker.fetch(new Request('https://clababy.com/private-path?token=SECRET_QUERY'), env);
+    assert(res.status === 500 && await res.text() === 'Internal Server Error', '未処理例外: 汎用500レスポンスを返す');
+    assert(res.headers.get('cache-control') === 'no-store', '未処理例外: 500をキャッシュしない');
+    assert(logs.length === 1, '未処理例外: 構造化ログを1件出力');
+    const log = JSON.parse(logs[0]);
+    assert(log.event === 'worker_unhandled_error' && log.method === 'GET', '未処理例外: 構造化ログに安全な固定項目を出力');
+    assert(!logs[0].includes('SECRET') && !logs[0].includes('private-path'), '未処理例外: ログに例外文言・URLを含めない');
+  } finally {
+    console.error = originalError;
+  }
 }
 
 process.exit(failed);

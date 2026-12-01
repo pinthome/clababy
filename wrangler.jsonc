@@ -1,6 +1,7 @@
 {
   "$schema": "./node_modules/wrangler/config-schema.json",
-  "name": "clababy",
+  // ルート設定はローカル検証用。本番は必ず --env production を明示する
+  "name": "clababy-local",
   "main": "src/worker.js",
   "compatibility_date": "2026-07-10",
   "assets": {
@@ -9,9 +10,57 @@
     "run_worker_first": true
   },
   "workers_dev": false,
-  "routes": [
-    { "pattern": "clababy.com", "custom_domain": true },
-    // 旧ドメイン: 301リダイレクト用に残す（worker.jsのLEGACY_HOSTS参照）
-    { "pattern": "kosodate.pint-home.com", "custom_domain": true }
-  ]
+  "observability": {
+    "enabled": true,
+    "logs": {
+      "enabled": true,
+      "head_sampling_rate": 1,
+      "invocation_logs": false
+    },
+    // トレースはURL（共有用の旧形式 ?c=&k= を含む）を属性に記録するため無効化する
+    "traces": {
+      "enabled": false
+    }
+  },
+  "env": {
+    "production": {
+      // 既存のWorker名とカスタムドメインを維持する
+      "name": "clababy",
+      "workers_dev": false,
+      "observability": {
+        "enabled": true,
+        "logs": {
+          "enabled": true,
+          "head_sampling_rate": 1,
+          // URLを記録する自動Invocation Logは無効化し、Worker内の安全な構造化ログだけを保存する
+          "invocation_logs": false
+        },
+        // URLが記録されるためトレースは無効（上記参照）
+        "traces": {
+          "enabled": false
+        }
+      },
+      "routes": [
+        { "pattern": "clababy.com", "custom_domain": true },
+        // 旧ドメイン: 301リダイレクト用に残す（worker.jsのLEGACY_HOSTS参照）
+        { "pattern": "kosodate.pint-home.com", "custom_domain": true }
+      ]
+    },
+    "staging": {
+      "name": "clababy-staging",
+      "workers_dev": true,
+      "observability": {
+        "enabled": true,
+        "logs": {
+          "enabled": true,
+          "head_sampling_rate": 1,
+          "invocation_logs": false
+        },
+        // URLが記録されるためトレースは無効（上記参照）
+        "traces": {
+          "enabled": false
+        }
+      }
+    }
+  }
 }

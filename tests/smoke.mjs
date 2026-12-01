@@ -1,10 +1,15 @@
 // スモークテスト: ソースHTML構造・制度データ・計算ロジック・CSP整合・ビルド生成物を検証
-import { readFileSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 
 const html = readFileSync(new URL('../app/index.html', import.meta.url), 'utf8');
 const built = readFileSync(new URL('../public/index.html', import.meta.url), 'utf8');
+const builtJsPath = new URL('../public/app.js', import.meta.url);
+const builtJs = existsSync(builtJsPath) ? readFileSync(builtJsPath, 'utf8') : '';
+const builtCssPath = new URL('../public/app.css', import.meta.url);
+const builtAnalyticsPath = new URL('../public/analytics.js', import.meta.url);
 const headers = readFileSync(new URL('../public/_headers', import.meta.url), 'utf8');
 const prefs = JSON.parse(readFileSync(new URL('../src/prefs.json', import.meta.url), 'utf8'));
+const { serializeJsonLd, validatePrefs } = await import('../scripts/build-pages.mjs');
 let failed = 0;
 const assert = (cond, msg) => {
   if (cond) { console.log('ok:', msg); }
@@ -30,6 +35,29 @@ assert(html.includes('</body>') && html.includes('</html>'), 'body/htmlが閉じ
   }
   const all = Object.values(prefs).flatMap(c => c.munis);
 
+  // ビルドと同じスキーマ検証を全件に適用し、型・数値・URLの退行を防ぐ
+  try {
+    const result = validatePrefs(prefs);
+    const expectedReferences = all.reduce((count, municipality) => count + (municipality.refs?.length || 0), 0);
+    assert(result.prefectures === 4 && result.municipalities === all.length && result.references === expectedReferences,
+      `prefs全件がスキーマ検証を通過（${result.municipalities}自治体・${result.references}参考URL）`);
+  } catch (error) {
+    assert(false, `prefs全件がスキーマ検証を通過（${error.message}）`);
+  }
+
+  const invalidNumber = structuredClone(prefs);
+  invalidNumber['東京都'].munis[0].hoiku = '0';
+  let invalidNumberMessage = '';
+  try { validatePrefs(invalidNumber); } catch (error) { invalidNumberMessage = error.message; }
+  assert(invalidNumberMessage.includes('prefs.東京都.munis[0].hoiku'), '不正な数値型をデータ上のパスつきで拒否する');
+
+  const invalidUrl = structuredClone(prefs);
+  const muniWithRef = Object.values(invalidUrl).flatMap(c => c.munis).find(d => d.refs?.length);
+  muniWithRef.refs[0].url = 'javascript:alert(1)';
+  let invalidUrlMessage = '';
+  try { validatePrefs(invalidUrl); } catch (error) { invalidUrlMessage = error.message; }
+  assert(invalidUrlMessage.includes('.refs[0].url') && invalidUrlMessage.includes('HTTPS URL'), '参考URLの非HTTPSスキームを拒否する');
+
   // よみがな（かな検索用）が全自治体でひらがな設定済み
   const badYomi = all.filter(d => !/^[ぁ-ゖー]+$/.test(d.yomi || ''));
   assert(badYomi.length === 0, `yomiが全自治体でひらがな${badYomi.length ? '（不正: ' + badYomi.map(d => d.name).join(',') + '）' : ''}`);
@@ -44,7 +72,7 @@ assert(html.includes('</body>') && html.includes('</html>'), 'body/htmlが閉じ
   const kyonan = all.find(d => d.name === '鋸南町');
   assert(kyonan && /18歳|高/.test(kyonan.iryoChip), '鋸南町の医療費が高校生（18歳年度末）まで拡大済み');
   const noda = all.find(d => d.name === '野田市');
-  assert(noda && noda.iryoChip.includes('500円'), '野田市のチップが基準日時点の500円/回になっている');
+  assert(noda && noda.iryoChip.includes('300円') && !noda.iryoChip.includes('500円'), '野田市のチップが令和8年8月改定後の300円/回になっている');
   const shibayama = all.find(d => d.name === '芝山町');
   assert(shibayama && shibayama.iryoChip.includes('300円') && shibayama.iryo.includes('300円'), '芝山町の自己負担が300円になっている');
 
@@ -70,26 +98,58 @@ assert(html.includes('report_form'), '報告フォームクリックのGA計測�
 // ---- 自治体別ページ（scripts/build-pages.mjs） ----
 {
   const { readdirSync, existsSync } = await import('node:fs');
+  const { PREF_SLUG } = await import('../scripts/build-pages.mjs');
+  const hubDirs = new Set([...Object.values(PREF_SLUG), 'img', 'ranking']);
   const dirs = readdirSync(new URL('../public/', import.meta.url), { withFileTypes: true })
-    .filter(d => d.isDirectory() && d.name !== 'img' && existsSync(new URL(`../public/${d.name}/index.html`, import.meta.url)));
+    .filter(d => d.isDirectory() && !hubDirs.has(d.name) && existsSync(new URL(`../public/${d.name}/index.html`, import.meta.url)));
   assert(dirs.length === 212, `自治体別ページが212枚ある（実際: ${dirs.length}）`);
+  const { SCOPES } = await import('../scripts/build-pages.mjs');
+  const rankingPaths = ['shussan-kyufu', 'hoikuryo-mushoka', 'kyushoku-mushoka', 'taiki-jido-zero']
+    .flatMap(slug => SCOPES.map(sc => `ranking/${slug}${sc.key ? '/' + sc.key : ''}`));
+  const jonan = readFileSync(new URL('../public/ranking/shussan-kyufu/jonan/index.html', import.meta.url), 'utf8');
+  const jonanItems = [...jonan.matchAll(/<li><span class="no">\d+<\/span><span class="nm"><a href="\/([a-z-]+)\/">/g)].map(x => x[1]);
+  assert(jonanItems.length > 0 && jonanItems.every(slug => ['shinagawa-ku', 'meguro-ku', 'ota-ku', 'setagaya-ku'].includes(slug)), `城南ランキングが城南4区だけを含む（${jonanItems.join(',')}）`);
+  assert(jonan.includes('aria-current="page">城南<') && jonan.includes('href="/ranking/shussan-kyufu/joto/"'), '城南ランキングにエリア切り替えタブがある');
+  const tokyoTop = readFileSync(new URL('../public/tokyo/index.html', import.meta.url), 'utf8');
+  assert(tokyoTop.includes('独自給付が多い23区') && !/<ol class="rank">[^]*?八丈町[^]*?<\/ol>/.test(tokyoTop), '東京都ハブの上位は23区から選ぶ（島しょ部を含まない）');
+  for (const path of [...Object.values(PREF_SLUG), ...rankingPaths]) {
+    const hub = readFileSync(new URL(`../public/${path}/index.html`, import.meta.url), 'utf8');
+    assert(hub.includes(`<link rel="canonical" href="https://clababy.com/${path}/">`) && /<tbody>|class="mlinks"|class="rank"/.test(hub),
+      `ハブページ /${path}/ にcanonicalと自治体リンクがある`);
+  }
   const setagayaPage = readFileSync(new URL('../public/setagaya-ku/index.html', import.meta.url), 'utf8');
   assert(setagayaPage.includes('世田谷区の子育て支援制度まとめ'), '世田谷区ページにタイトルがある');
   assert(setagayaPage.includes('<link rel="canonical" href="https://clababy.com/setagaya-ku/">'), '世田谷区ページにcanonicalがある');
   assert(setagayaPage.includes('バースデーサポート'), '世田谷区ページに独自給付がある');
+  assert(setagayaPage.includes('"@type":"FAQPage"') && setagayaPage.includes('世田谷区の子ども医療費は何歳まで助成されますか？'), '世田谷区ページにFAQ（本文＋構造化データ）がある');
+  assert(setagayaPage.includes('href="/tokyo/"') && setagayaPage.includes('href="/meguro-ku/"'), '世田谷区ページから都ハブと同エリアの自治体へリンクしている');
+  const tokyoHub = readFileSync(new URL('../public/tokyo/index.html', import.meta.url), 'utf8');
+  assert((tokyoHub.match(/<tr><th><a href="\/[a-z-]+\/">/g) || []).length === prefs['東京都'].munis.length, '東京都ハブの比較表に全区市町村の行がある');
+  const hostileLd = serializeJsonLd({ name: '</script><img src=x onerror=alert(1)>', text: '&\u2028\u2029' });
+  assert(!hostileLd.includes('<') && !hostileLd.includes('>') && !hostileLd.includes('&') && !hostileLd.includes('\u2028') && !hostileLd.includes('\u2029'),
+    'JSON-LDがscript終了タグとHTML制御文字を安全にエスケープする');
   const sitemap = readFileSync(new URL('../public/sitemap.xml', import.meta.url), 'utf8');
-  assert((sitemap.match(/<loc>/g) || []).length === 213, `sitemapにトップ＋212ページのURLがある（実際: ${(sitemap.match(/<loc>/g) || []).length}）`);
+  assert((sitemap.match(/<loc>/g) || []).length === 1 + 4 + 4 * SCOPES.length + 212, `sitemapにトップ＋都県4＋ランキング（エリア別）＋212ページのURLがある（実際: ${(sitemap.match(/<loc>/g) || []).length}）`);
+  assert(sitemap.includes('https://clababy.com/tokyo/') && sitemap.includes('https://clababy.com/ranking/shussan-kyufu/'), 'sitemapにハブページがある');
   assert(sitemap.includes('https://clababy.com/setagaya-ku/'), 'sitemapに世田谷区ページがある');
   assert(built.includes('href="/setagaya-ku/"'), 'トップページのフッターに自治体ページへのリンクが注入されている');
 }
 assert(!/^const PREFS = \{/m.test(html), 'ソースにPREFSデータが埋め込まれていない');
-assert(!/script-src/.test(headers), 'CSPにscript-srcがない（本番事故防止・README運用メモ参照）');
+const csp = headers.match(/^\s*Content-Security-Policy:\s*([^\r\n]+)/mi)?.[1] || '';
+assert(csp.split(';').some(directive => directive.trim().startsWith('script-src ')), 'CSPにscript-srcディレクティブがある');
+assert(/(?:^|;)\s*default-src 'none'(?:;|$)/.test(csp), "CSPの既定値がdefault-src 'none'");
+assert(/(?:^|;)\s*script-src-attr 'none'(?:;|$)/.test(csp), "CSPでインラインイベント属性を禁止している");
+const scriptSrc = csp.split(';').find(directive => directive.trim().startsWith('script-src ')) || '';
+assert(!scriptSrc.includes("'unsafe-inline'") && !scriptSrc.includes("'unsafe-eval'"), 'CSPのscript-srcがunsafe-inline/unsafe-evalを許可しない');
 assert(/object-src 'none'/.test(headers), "CSPにobject-src 'none'がある");
 assert(/Permissions-Policy:/.test(headers), 'Permissions-Policyヘッダーがある');
 {
   const robots = readFileSync(new URL('../public/robots.txt', import.meta.url), 'utf8');
-  for (const bot of ['GPTBot', 'ClaudeBot', 'CCBot', 'PerplexityBot', 'Bytespider', 'Google-Extended', 'Applebot-Extended']) {
+  for (const bot of ['GPTBot', 'ClaudeBot', 'CCBot', 'Bytespider', 'Google-Extended', 'Applebot-Extended']) {
     assert(new RegExp(`User-agent: ${bot}\\nDisallow: /`).test(robots), `robots.txt: ${bot} を拒否している`);
+  }
+  for (const bot of ['OAI-SearchBot', 'ChatGPT-User', 'Claude-SearchBot', 'Claude-User', 'PerplexityBot', 'Perplexity-User']) {
+    assert(!new RegExp(`User-agent: ${bot}\\nDisallow: /\\n`).test(robots) && robots.includes(`User-agent: ${bot}\n`), `robots.txt: AI検索用 ${bot} を許可している`);
   }
   assert(robots.includes('Disallow: /api/'), 'robots.txt: /api/ をクロール禁止');
 }
@@ -99,9 +159,13 @@ assert(html.includes('G-191KRRCF6H'), 'GA4の測定IDが埋め込まれている
 assert(/googletagmanager\.com\/gtag\/js/.test(html), 'gtag.jsを読み込んでいる');
 assert(/hostname === 'localhost'/.test(html), 'localhostでは計測しない条件がある');
 assert(/img-src[^;]*google-analytics\.com/.test(headers), 'CSPのimg-srcでGAのビーコンを許可している');
+assert(/connect-src[^;]*\*\.analytics\.google\.com/.test(headers) && /connect-src[^;]*\*\.googletagmanager\.com/.test(headers), 'CSPのconnect-srcでGA4の送信先（analytics.google.com・googletagmanager.com）を許可している');
+assert(/img-src[^;]*\*\.googletagmanager\.com/.test(headers), 'CSPのimg-srcでgoogletagmanager.comを許可している');
 assert(html.includes('Google アナリティクス'), 'プライバシーポリシーにGoogle アナリティクスの記載がある');
 assert(html.includes('tools.google.com/dlpage/gaoptout'), 'オプトアウト手段を案内している');
 assert(/function track\(name, params\)/.test(html), 'gtag未読込でも落ちないtrackヘルパーがある');
+assert(html.includes("page_location: location.origin + location.pathname"), 'GA4へ共有fragment・queryを送信しない');
+assert(!html.includes('muni_name:') && !html.includes('item_id:'), 'GA4イベントへ自治体名を送信しない');
 for (const ev of ['select_muni', 'open_compare', 'share', 'view_detail', 'click_official', 'click_cta', 'browse_all', 'onb_complete']) {
   assert(html.includes(`track('${ev}'`), `イベント ${ev} を計測している`);
 }
@@ -110,7 +174,14 @@ assert(!/\son[a-z]+\s*=\s*["']/i.test(html.replace(/<script type="module">[\s\S]
 // ---- ビルド生成物（public/index.html） ----
 assert(built.startsWith('<!DOCTYPE html>'), 'ビルド生成物にDOCTYPEがある');
 assert(built.includes('All rights reserved'), 'ビルド生成物に著作権バナーがある');
-assert(built.includes('/api/prefs'), 'ビルド生成物がAPIからデータ取得する');
+assert(existsSync(builtJsPath) && existsSync(builtCssPath) && existsSync(builtAnalyticsPath), '配信用JS/CSSが外部ファイルとして生成される');
+assert(built.includes('src="/app.js"') && built.includes('src="/analytics.js"') && built.includes('href="/app.css"'), 'ビルドHTMLが外部JS/CSSを参照する');
+const executableInlineScripts = [...built.matchAll(/<script(?:\s+([^>]*))?>([\s\S]*?)<\/script>/gi)]
+  .filter(([, attrs]) => !/\btype=["']application\/ld\+json["']/i.test(attrs || ''))
+  .filter(([, attrs, body]) => !/\bsrc=["'][^"']+["']/i.test(attrs || '') || body.trim());
+assert(executableInlineScripts.length === 0, 'ビルドHTMLに実行可能なインラインscriptがない');
+assert(!/<style(?:\s|>)/i.test(built), 'ビルドHTMLにインラインstyle要素がない');
+assert(built.includes('/api/prefs') || builtJs.includes('/api/prefs'), 'ビルド生成物がAPIからデータ取得する');
 assert(!/const PREFS = \{"東京都"/.test(built), 'ビルド生成物にPREFSデータが埋め込まれていない');
 assert(!built.includes('function calcStages'), 'ビルド生成物の識別子がマングルされている');
 
@@ -142,6 +213,8 @@ for (const [label, doc] of [['ソース', html], ['ビルド', built]]) {
 // ---- 比較の上限と並び替え ----
 assert(/const MAX_CMP = 6;/.test(html), '比較上限が6（MAX_CMP定数）');
 assert(!/compare\.length >= 3\b/.test(html), '比較上限のハードコード3が残っていない');
+assert(html.includes("u.hash = p.toString()") && !/searchParams\.set\(['\"]c['\"]/.test(html), '共有条件をqueryではなくfragmentに格納する');
+assert(!/function syncUrl\(/.test(html), '通常操作で入力条件をURLへ同期しない');
 assert(html.includes('data-mv='), '選択チップに並び替えボタンがある');
 
 // ---- 多子世帯の入力上限: 第5子以降も入力できること ----
