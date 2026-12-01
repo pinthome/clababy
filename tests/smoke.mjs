@@ -263,6 +263,12 @@ if (calcSrc) {
   assert(r.muni === 120_000, `月額給付・13歳で残り2年分: ${r.muni} === 120000`);
   r = calc(stub({ tsuki: [{ label: '乳児用品', from: 0, to: 3, monthly: 5500 }] }), [{ age: -1 }]);
   assert(r.muni === 198_000, `月額給付・妊娠中で3年分: ${r.muni} === 198000`);
+
+  // 赤ちゃんファースト: 出生日を区別できないため、期間限定の3万円を含めず10万円で計算する
+  r = calc(stub({ pref: '東京都' }), [{ age: -1 }]);
+  assert(r.birth === 700_000, `東京都・妊娠中は国60万＋都10万: ${r.birth} === 700000`);
+  r = calc(stub(), [{ age: -1 }]);
+  assert(r.birth === 600_000, `東京都以外・妊娠中は国60万のみ: ${r.birth} === 600000`);
 }
 
 process.exit(failed);
