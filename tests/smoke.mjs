@@ -19,6 +19,10 @@ const assert = (cond, msg) => {
 assert(html.startsWith('<!DOCTYPE html>'), 'DOCTYPE宣言がある');
 assert(html.includes('<html lang="ja">'), 'lang="ja"が指定されている');
 assert(html.includes('</body>') && html.includes('</html>'), 'body/htmlが閉じている');
+for (const page of ['index.html', 'minato-ku/index.html', 'tokyo/index.html', 'ranking/taiki-jido-zero/index.html']) {
+  const text = readFileSync(new URL(`../public/${page}`, import.meta.url), 'utf8');
+  assert(/運営会社：<a [^>]*href="https:\/\/pint\.co\.jp\/"[^>]*>株式会社PINT<\/a>/.test(text), `${page}: 運営会社の表記とリンクがある`);
+}
 
 // ---- 制度データ（src/prefs.json） ----
 {
