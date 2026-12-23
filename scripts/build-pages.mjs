@@ -451,7 +451,7 @@ ${BASE_CSS}
 ${body}
 ${siteNav()}
 </main>
-<footer>${footer}</footer>
+<footer>${footer}<br>運営会社：<a href="https://pint.co.jp/" target="_blank" rel="noopener">株式会社PINT</a></footer>
 </body>
 </html>
 `;
